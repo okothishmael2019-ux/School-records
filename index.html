@@ -232,7 +232,10 @@ const dayLbl=s=>parseYmd(s).toLocaleDateString(undefined,{weekday:'short',day:'n
 const att=(date,cid)=>S.attendance[date+'_'+cid];
 const pct=v=>v==null?'–':Math.round(v*100)+'%';
 const r1=v=>v==null?'–':(Math.round(v*10)/10).toFixed(1);
-function attRate(sids,days){let p=0,t=0;const ds=new Set(days);for(const a of Object.values(S.attendance))if(ds.has(a.date))for(const [sid,m] of Object.entries(a.marks||{}))if(!sids||sids.has(sid)){t++;if(m!=='A')p++}return t?p/t:null}
+/* attendance counts per learner for a set of days, worked out once per screen draw */
+let attCache={};
+function attIdx(days){const k=days.join();if(attCache[k])return attCache[k];const ds=new Set(days),ix={};for(const a of Object.values(S.attendance))if(ds.has(a.date))for(const [sid,m] of Object.entries(a.marks||{})){const x=ix[sid]||(ix[sid]=[0,0]);x[1]++;if(m!=='A')x[0]++}return attCache[k]=ix}
+function attRate(sids,days){const ix=attIdx(days);let p=0,t=0;if(!sids){for(const x of Object.values(ix)){p+=x[0];t+=x[1]}}else for(const sid of sids){const x=ix[sid];if(x){p+=x[0];t+=x[1]}}return t?p/t:null}
 
 /* ---------- roles & mark sheets ---------- */
 const myTeacher=()=>Object.values(S.teachers).find(t=>t.uid&&t.uid===myId&&live);
@@ -785,7 +788,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset?.sc
 const VIEWS={overview:['Overview',vOverview],students:['Students',vStudents],attendance:['Attendance',vAttendance],marks:['Marks',vMarks],results:['Results',vResults],reports:['Report cards',vReports],timetable:['Timetable',vTimetable],fees:['Fees',vFees],staff:['Staff & classes',vStaff],access:['Connect login',vAccess]};
 const TABS={admin:['overview','students','attendance','marks','results','reports','timetable','fees','staff'],teacher:['marks','timetable','attendance'],pending:['access']};
 async function fillNames(){if(!user)return;const els=[...document.querySelectorAll('[data-uid]')];if(!els.length)return;const ps=await user.profiles([...new Set(els.map(e=>e.dataset.uid))]);els.forEach(e=>{e.textContent=ps[e.dataset.uid]?.name||'A Claude user'})}
-function render(){
+function render(){attCache={};
   const s=set_(),rl=role(),tabs=myTabs();
   $('#schoolName').textContent=s.name;$('#termLbl').textContent=curTerm();
   const h=location.hash.slice(1);st.view=tabs.includes(h)?h:tabs[0];
