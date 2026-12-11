@@ -7,7 +7,8 @@ A school data management app in a single HTML file. No server, build step or ins
 - **Overview:** this week's class register, enrolment, today's attendance, fees collected, term average, class comparison and the largest fee balances.
 - **Students:** search, filter by class, add, edit and delete students, open a full profile, and export the list as CSV.
 - **Attendance:** take the register for any class and day (present, late, absent), or mark everyone present at once.
-- **Grades:** a gradebook by class, subject and term, with letter grades (A 80+, B 70+, C 60+, D 50+, E below 50) and class averages.
+- **Marks:** mark sheets by class, subject and term, with letter grades (A 80+, B 70+, C 60+, D 50+, E below 50).
+- **Results:** a broadsheet with class positions, subject means, grade spreads and which mark sheets are in, downloadable as CSV for Excel.
 - **Fees:** billed, paid and outstanding amounts, recording payments with receipt numbers, and a payments log.
 - **Staff & classes:** teachers, classes, rooms and school settings (name, term, currency, subjects).
 
@@ -17,4 +18,4 @@ Open `index.html` in any modern browser, or publish it with GitHub Pages (Settin
 
 On first open it loads a sample school so you can try every screen. Your changes are saved in that browser's local storage, so they stay on that computer and browser only. Clearing the browser's site data removes them. To start fresh, clear the site data, delete the sample records, or edit them into your own.
 
-When the page runs as a Claude artifact, records are saved to the artifact's shared database instead, so everyone the page is shared with sees the same data.
+When the page runs as a Claude artifact, each teacher signs in with their own Claude account and sees only the classes and subjects assigned to them, and records are saved to the artifact's shared database instead.
