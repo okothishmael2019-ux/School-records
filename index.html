@@ -91,6 +91,17 @@ dialog::backdrop{background:#0b0e1699}
 .acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:16px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--band);color:#fff;padding:10px 12px 10px 16px;border-radius:10px;display:none;gap:12px;align-items:center;z-index:9;max-width:92vw}
 .toast.on{display:flex}
+
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#pops{position:fixed;top:12px;right:12px;left:12px;z-index:60;display:flex;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none}
+.pop{pointer-events:auto;width:min(420px,100%);background:var(--paper);color:var(--ink);border:1.5px solid var(--blue);border-left:6px solid var(--blue);border-radius:12px;padding:12px 14px;box-shadow:0 8px 28px rgba(0,0,0,.18)}
+.pop.cls{border-color:var(--yel);border-left-color:var(--yel)}.pop b{display:block;margin-bottom:2px}.pop p{margin:4px 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}.pop .acts{margin:0;justify-content:flex-end}
+.badge{display:inline-block;min-width:20px;padding:0 6px;margin-left:6px;border-radius:10px;background:var(--red);color:#fff;font-size:.75em;font-weight:700;text-align:center;line-height:20px}
+.msgs{display:flex;flex-direction:column;gap:8px;margin:0 0 12px}.msg{max-width:min(560px,92%);padding:8px 12px;border-radius:12px;background:var(--soft);border:1px solid var(--rule)}.msg.me{align-self:flex-end;background:light-dark(#e6eeff,#1d2a4d)}
+.msg .who{font-size:.8em;color:var(--mute)}.msg .tx{white-space:pre-wrap;overflow-wrap:anywhere}
+.thr{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;padding:10px 12px;border:1px solid var(--rule);border-radius:10px;background:var(--paper);color:var(--ink);cursor:pointer;margin-bottom:6px;min-height:44px}.thr[aria-pressed=true]{border-color:var(--blue);box-shadow:inset 3px 0 0 var(--blue)}
+textarea.msgbox{width:100%;min-height:84px;font:inherit;padding:8px 10px;border:1.5px solid var(--rule);border-radius:8px;background:var(--paper);color:var(--ink)}
+.nownext{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 14px;padding:10px 14px;border-radius:10px;background:var(--yelbg);border:1px solid var(--yel)}
 .hist summary{cursor:pointer;font-weight:700;min-height:32px}.hist[open] summary{margin-bottom:10px}
 .perm{font-size:.92em}.perm td,.perm th{padding:8px 5px}.perm td.c,.perm th.c{text-align:center;white-space:normal}.perm input{width:20px;height:20px;accent-color:var(--blue,#2f5fd0)}.ed{color:var(--yel)}
 .toast button{background:none;border:0;color:#9fc0ff;font-weight:700;cursor:pointer;min-height:36px}
@@ -172,6 +183,7 @@ div.ttc{cursor:default}.ttc b{font-size:13px}.ttc span{font-size:11px;color:var(
 </header>
 <main id="view"><p class="empty">Opening the register…</p></main>
 <dialog id="dlg"><form class="dlg" id="dlgForm" method="dialog"></form></dialog>
+<div id="pops" aria-live="polite"></div>
 <div class="toast" id="toast" role="status"><span id="toastMsg"></span><button id="toastAct" type="button"></button></div>
 <script>
 {
@@ -241,15 +253,16 @@ function attRate(sids,days){const ix=attIdx(days);let p=0,t=0;if(!sids){for(cons
 const myTeacher=()=>Object.values(S.teachers).find(t=>t.uid&&t.uid===myId&&live);
 const role=()=>isAdmin?'admin':myTeacher()?'teacher':'pending';
 /* per-position access: [area, label, needs Editor sharing because its records are private to administrators] */
-const AREAS=[['overview','Overview',1],['students','Students list',0],['attendance','Attendance for every class',0],['marks','Marks for every class',1],['results','Results & analysis',1],['reports','Report cards',1],['timetable','Whole-school timetable',0],['fees','Fees',1],['staff','Staff & classes, settings',1]];
+const AREAS=[['overview','Overview',1],['students','Students list',0],['attendance','Attendance for every class',0],['marks','Marks for every class',1],['results','Results & analysis',1],['reports','Report cards',1],['timetable','Whole-school timetable',0],['fees','Fees',1],['staff','Staff & classes, settings',1],['messages','Message teachers privately',1],['notices','Post notices to all staff',0]];
+const OLDA=['overview','students','attendance','marks','results','reports','timetable','fees','staff'];
 const ALLA=AREAS.map(a=>a[0]),NEEDS_ED=Object.fromEntries(AREAS.map(a=>[a[0],!!a[2]]));
-const DEFPERMS={HOI:ALLA,DHOI:ALLA,ST:[],HOD:[],'':[]};
-const permsOf=p=>{const x=set_().perms;p=p||'';return Array.isArray(x?.[p])?x[p]:DEFPERMS[p]||[]};
+const DEFPERMS={HOI:ALLA,DHOI:ALLA,ST:['notices'],HOD:[],'':[]};
+const permsOf=p=>{const x=set_().perms;p=p||'';const d=DEFPERMS[p]||[];if(!Array.isArray(x?.[p]))return d;const known=Array.isArray(x._known)?x._known:OLDA;return [...x[p],...d.filter(a=>!known.includes(a)&&!x[p].includes(a))]};
 /* the owner, the browser-only copy and Editors not yet linked to a staff name see everything */
 const fullAccess=()=>!live||!!me?.isOwner||(isAdmin&&!myTeacher());
 const can=a=>fullAccess()?isAdmin:permsOf(myTeacher()?.position).includes(a)&&(isAdmin||!NEEDS_ED[a]);
 const adm_=a=>isAdmin&&can(a);
-function myTabs(){const rl=role();if(rl==='pending')return TABS.pending;if(fullAccess())return TABS.admin;const x=ALLA.filter(can);if(x.includes('overview'))return TABS.admin.filter(k=>k==='overview'||x.includes(k)||TABS.teacher.includes(k));return [...TABS.teacher,...TABS.admin.filter(k=>x.includes(k)&&!TABS.teacher.includes(k))]}
+function myTabs(){const rl=role();if(rl==='pending')return TABS.pending;if(!live)return TABS.admin.filter(k=>k!=='messages');if(fullAccess())return TABS.admin;const x=ALLA.filter(can);if(x.includes('overview'))return TABS.admin.filter(k=>k==='overview'||x.includes(k)||TABS.teacher.includes(k));return [...TABS.teacher,...TABS.admin.filter(k=>x.includes(k)&&!TABS.teacher.includes(k))]}
 const asg=t=>Array.isArray(t?.assignments)?t.assignments:[];
 const teacherFor=(cid,sub)=>Object.values(S.teachers).find(t=>asg(t).includes(cid+'|'+sub));
 const sheetId=(cid,sub,term)=>(cid+'_'+sub+'_'+term).replace(/[^A-Za-z0-9_-]/g,'-');
@@ -451,10 +464,10 @@ function linkBanner(){const req=S.access[myId];const free=Object.values(S.teache
 function permPanel(){const ownr=me?.isOwner||!live;const P=[['HOI','HOI'],['DHOI','Deputy'],['ST','Senior'],['HOD','HOD'],['','Teacher']];
   return `<div class="panel"><h3>What each position can open</h3><p class="note" style="margin-top:0">Every teacher always has their own mark sheets, timetable and class registers. Tick anything extra a position should see.${ownr?'':' Only the school owner can change this.'}</p>
   <div class="scroll"><table class="t perm"><thead><tr><th></th>${P.map(([,l])=>`<th class="c">${esc(l)}</th>`).join('')}</tr></thead><tbody>${AREAS.map(([a,l,e])=>`<tr><td>${esc(l)}${e?' <span class="ed" title="Needs Editor sharing">★</span>':''}</td>${P.map(([k,pl])=>`<td class="c"><input type="checkbox" data-perm="${k}|${a}"${permsOf(k).includes(a)?' checked':''}${ownr?'':' disabled'} aria-label="${esc(pl)}: ${esc(l)}"></td>`).join('')}</tr>`).join('')}</tbody></table></div>
-  <p class="note">★ Private records. A person sees these only if the page is shared with them as an <b>Editor</b>; for staff shared as Contributors these ticks are ignored. The other areas work for Contributors, view only.</p>
+  <p class="note">★ Private records. A person sees these only if the page is shared with them as an <b>Editor</b>; for staff shared as Contributors these ticks are ignored. The other areas work for Contributors too.</p>
   <p class="note">For Editors, unticked areas are hidden from their screens, not locked: Editor access to the page still reaches all records. Share as Editor only with people you trust with everything. Editors see everything until they link their login to their staff name.</p></div>`}
-const BK_COLS=['settings','classes','teachers','students','attendance','payments','bills','remarks','timetable'];
-async function backupAll(){const data={};BK_COLS.forEach(c=>data[c]=S[c]);data.sheets=S.sheets;
+const BK_COLS=['settings','classes','teachers','students','attendance','payments','bills','remarks','timetable','notices'];
+async function backupAll(){const data={};BK_COLS.forEach(c=>data[c]=S[c]);data.sheets=S.sheets;data.msgs=S.msgs;
   const n=Object.keys(S.students).length,ms=Object.keys(S.sheets).length;
   const json=JSON.stringify({app:'school-records',format:1,school:set_().name,savedAt:new Date().toISOString(),data});
   const base='Backup '+set_().name+' '+TODAY;let ok=false;
@@ -472,16 +485,96 @@ function restoreDlg(b){const d=b.data,cnt=k=>Object.keys(d[k]||{}).length;onSave
 let pendingRestore=null;
 async function doRestore(){const b=pendingRestore;pendingRestore=null;dlg.close();if(!b)return;const d=b.data;
   if(!db){COLS.forEach(c=>{if(c==='sheets'){Object.entries(d.sheets||{}).forEach(([k,o])=>S.sheets['local|'+k.split('|').slice(1).join('|')]=o)}else if(d[c])S[c]={...S[c],...d[c]}});persist();render();toast('Backup restored');return}
-  const all=[];BK_COLS.forEach(c=>Object.values(d[c]||{}).forEach(o=>all.push([c,o])));Object.entries(d.sheets||{}).forEach(([k,o])=>all.push(['sheets',o,k.split('|')[0]]));
+  const all=[];BK_COLS.forEach(c=>Object.values(d[c]||{}).forEach(o=>all.push([c,o])));Object.entries(d.sheets||{}).forEach(([k,o])=>all.push(['sheets',o,k.split('|')[0]]));Object.entries(d.msgs||{}).forEach(([k,o])=>all.push(['msgs',o,k.split('|')[0]]));
   /* sheets keep their teacher's login if that teacher is in the backup; the old owner's own sheets move to the person restoring */
   const tu=new Set(Object.values(d.teachers||{}).map(t=>t.uid).filter(Boolean));tu.delete(myId);
   let fail=0;toast('Restoring…');
   for(let i=0;i<all.length;i+=12){await Promise.all(all.slice(i,i+12).map(([c,o,u])=>{let w;
       if(c==='sheets'){const ow=u&&tu.has(u)?u:myId;w=db.collection('marks/'+ow+'/sheets').doc(o.id).set(o)}
+      else if(c==='msgs')w=db.collection('inbox/'+u+'/msgs').doc(o.id).set(o);
       else if(c==='students')w=Promise.all([db.collection('contacts').doc(o.id).set({id:o.id,...pickPriv(o)}),db.collection('students').doc(o.id).set(stripPriv(o))]);
       else w=db.collection(c).doc(o.id).set(o);
       return w.catch(()=>{fail++})}));toast('Restoring… '+Math.min(i+12,all.length)+' of '+all.length)}
   toast(fail?`Restored, but ${fail} records could not be saved. Try restoring again.`:'Backup restored: '+all.length+' records')}
+/* ---------- messages ----------
+   private: inbox/<teacher login>/msgs. Administrators with the "Message teachers" tick write there; only that teacher (and administrators) can read it; the teacher replies in the same place.
+   notices: one board every signed-in staff member reads. */
+S.msgs={};S.notices=S.notices||{};
+const msgAdmin=()=>live&&isAdmin&&can('messages');
+const canNotice=()=>live&&(msgAdmin()||can('notices'));
+const fmtT=ms=>new Date(ms).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
+const lsGet=(k,d)=>{try{return JSON.parse(localStorage.getItem('sr_'+k))??d}catch(e){return d}};const lsSet=(k,v)=>{try{localStorage.setItem('sr_'+k,JSON.stringify(v))}catch(e){}};
+const inboxOf=u=>Object.entries(S.msgs).filter(([k])=>k.startsWith(u+'|')).map(([,m])=>m).sort((a,b)=>a.at-b.at);
+const myPosName=()=>myTeacher()?posName(myTeacher()):(me?.isOwner?'Administrator':'Administrator');
+function unreadFor(u){return inboxOf(u).filter(m=>m.kind==='reply'&&m.at>(lsGet('seen_'+u,0))).length}
+function unread(){if(!live)return 0;let n=0;
+  if(myTeacher())n+=inboxOf(myId).filter(m=>m.kind==='out'&&!m.readAt&&m.by!==myId).length;
+  if(msgAdmin())Object.values(S.teachers).forEach(t=>{if(t.uid&&t.uid!==myId)n+=unreadFor(t.uid)});
+  n+=Object.values(S.notices).filter(x=>x.by!==myId&&x.at>lsGet('seenNotices',0)).length;return n}
+function noticeBoard(){const L=Object.values(S.notices).sort((a,b)=>b.at-a.at).slice(0,30);
+  return `<div class="panel" style="margin-top:0"><h3>Notices to all staff</h3>${canNotice()?`<label class="sr" for="noteText">New notice</label><textarea id="noteText" class="msgbox" maxlength="2000" placeholder="Write a notice every teacher will see"></textarea><div class="acts" style="justify-content:flex-start;margin:8px 0 12px"><button class="btn pri" data-act="postNotice">Post notice</button></div>`:''}
+  ${L.length?L.map(x=>`<div class="msg" style="max-width:none;margin-bottom:8px"><div class="who">${esc(x.who||'')}${x.pos?' · '+esc(x.pos):''} · ${esc(fmtT(x.at))}${x.by===myId||isAdmin?` · <button class="btn ghost" style="min-height:0;padding:0 4px" data-delnote="${esc(x.id)}">Remove</button>`:''}</div><div class="tx">${esc(x.text)}</div></div>`).join(''):'<p class="note">No notices yet.</p>'}</div>`}
+function thread(u,meSide){const L=inboxOf(u);if(!L.length)return '<p class="note">No messages yet.</p>';
+  return `<div class="msgs">${L.map(m=>{const mine=meSide==='teacher'?m.kind==='reply':m.kind==='out';return `<div class="msg${mine?' me':''}"><div class="who">${esc(m.who||'')}${m.pos?' · '+esc(m.pos):''} · ${esc(fmtT(m.at))}${m.kind==='out'&&meSide==='admin'?(m.readAt?' · Read':' · Not read yet'):''}</div><div class="tx">${esc(m.text)}</div></div>`}).join('')}</div>`}
+function vMessages(){
+  if(!live)return '<p class="empty">Messages work in the Claude-hosted version of this app.</p>';
+  setTimeout(markRead,0);
+  const parts=[];
+  if(msgAdmin()){const T=Object.values(S.teachers).filter(t=>t.uid&&t.uid!==myId).sort((a,b)=>unreadFor(b.uid)-unreadFor(a.uid)||a.name.localeCompare(b.name));const off=Object.values(S.teachers).filter(t=>!t.uid);
+    if(!T.some(t=>t.uid===st.thr))st.thr=T[0]?.uid||'';const cur=T.find(t=>t.uid===st.thr);
+    parts.push(`<div class="grid2"><div><div class="panel" style="margin-top:0"><h3>Teachers</h3>${T.map(t=>{const n=unreadFor(t.uid),last=inboxOf(t.uid).slice(-1)[0];return `<button class="thr" data-thr="${esc(t.uid)}" aria-pressed="${t.uid===st.thr}"><span><b>${esc(t.name)}</b><br><span class="note" style="margin:0">${last?esc(last.text.slice(0,48))+(last.text.length>48?'…':''):'No messages yet'}</span></span>${n?`<span class="badge">${n}</span>`:''}</button>`}).join('')||'<p class="note">No teacher has linked their login yet.</p>'}
+      ${off.length?`<p class="note">Not signed in yet, so they can't receive messages: ${esc(off.map(t=>t.name).join(', '))}.</p>`:''}
+      ${T.length?`<label class="sr" for="allText">Message every teacher</label><textarea id="allText" class="msgbox" maxlength="2000" placeholder="Message every teacher privately (each gets their own copy)"></textarea><div class="acts" style="justify-content:flex-start;margin-top:8px"><button class="btn" data-act="sendAll">Send to all ${T.length} teachers</button></div>`:''}</div></div>
+      <div class="panel" style="margin-top:0">${cur?`<h3>${esc(cur.name)} <span class="note">${esc(posName(cur))}</span></h3>${thread(cur.uid,'admin')}<label class="sr" for="msgText">Message to ${esc(cur.name)}</label><textarea id="msgText" class="msgbox" maxlength="2000" placeholder="Write to ${esc(cur.name)}"></textarea><div class="acts" style="justify-content:flex-start;margin-top:8px"><button class="btn pri" data-act="sendMsg">Send</button></div><p class="note">Only ${esc(cur.name)} and the school's administrators can read this conversation.</p>`:'<p class="note">Choose a teacher.</p>'}</div></div>`)}
+  if(myTeacher()){parts.push(`<div class="panel"${msgAdmin()?'':' style="margin-top:0"'}><h3>${msgAdmin()?'My own messages':'From the school administration'}</h3>${thread(myId,'teacher')}<label class="sr" for="replyText">Reply</label><textarea id="replyText" class="msgbox" maxlength="2000" placeholder="Reply to the school administration"></textarea><div class="acts" style="justify-content:flex-start;margin-top:8px"><button class="btn pri" data-act="sendReply">Send reply</button></div><p class="note">Your replies are read by the head teacher and the school's administrators.</p></div>`)}
+  parts.push(noticeBoard());
+  const snd=lsGet('sound','on')!=='off',np='Notification' in window?Notification.permission:'unsupported';
+  parts.push(`<div class="panel"><h3>Alerts on this device</h3><p class="note" style="margin-top:0">New messages${myTeacher()?' and class reminders':''} ring and pop up while this app is open, including in a background tab on a computer. Phones pause apps in the background, so keep the app open on screen to hear them. Sound starts after your first tap on the page.</p><div class="acts" style="justify-content:flex-start">${snd?'<button class="btn" data-act="soundOff">Turn sound off</button>':''}${!snd||np==='default'?'<button class="btn pri" data-act="alertsOn">Turn on sound and notifications</button>':''}</div>${np==='granted'?'<p class="note">Notifications are allowed on this device.</p>':''}</div>`);
+  return `<h2>Messages</h2><p class="lede">${msgAdmin()?'Write to a teacher privately, or post a notice for all staff. Teachers see new messages as a pop-up and a red count on this tab.':'Messages from the school administration and notices for all staff.'}</p>${parts.join('')}`}
+function markRead(){if(!db||st.view!=='messages')return;const now=Date.now();
+  if(myTeacher())inboxOf(myId).filter(m=>m.kind==='out'&&!m.readAt&&m.by!==myId).forEach(m=>{S.msgs[myId+'|'+m.id]={...m,readAt:now};db.collection('inbox/'+myId+'/msgs').doc(m.id).set({...m,readAt:now}).catch(()=>{})});
+  if(msgAdmin()&&st.thr&&unreadFor(st.thr))lsSet('seen_'+st.thr,now);
+  if(Object.values(S.notices).some(x=>x.at>lsGet('seenNotices',0)))lsSet('seenNotices',now);
+  if(unread()===0&&/^\(/.test(document.title))render()}
+function newMsg(u,kind,text){const m={id:uid('m'),at:Date.now(),by:myId,who:whoAmI(),pos:myPosName(),kind,text};S.msgs[u+'|'+m.id]=m;return db.collection('inbox/'+u+'/msgs').doc(m.id).set(m)}
+async function sendMsg(){const t=$('#msgText'),v=t?.value.trim();if(!v||!st.thr)return;try{await newMsg(st.thr,'out',v);t.value='';render();toast('Message sent')}catch(e){toast('Not sent: '+(e&&e.message||'error'))}}
+async function sendAll(){const t=$('#allText'),v=t?.value.trim();if(!v)return;const T=Object.values(S.teachers).filter(x=>x.uid&&x.uid!==myId);let bad=0;await Promise.all(T.map(x=>newMsg(x.uid,'out',v).catch(()=>bad++)));t.value='';render();toast(bad?`Sent, but ${bad} could not be delivered`:`Sent to ${T.length} teachers`)}
+async function sendReply(){const t=$('#replyText'),v=t?.value.trim();if(!v)return;try{await newMsg(myId,'reply',v);t.value='';render();toast('Reply sent')}catch(e){toast('Not sent: '+(e&&e.message||'error'))}}
+function postNotice(){const t=$('#noteText'),v=t?.value.trim();if(!v)return;const x={id:uid('n'),at:Date.now(),by:myId,who:whoAmI(),pos:myPosName(),text:v};put('notices',x);t.value='';toast('Notice posted')}
+/* pop-ups */
+/* sound: browsers allow it only after the first tap on the page, so the first tap anywhere switches it on */
+let beepCtx=null;const actx=()=>{try{return beepCtx||(beepCtx=new (window.AudioContext||window.webkitAudioContext)())}catch(e){return null}};
+document.addEventListener('pointerdown',()=>{const c=actx();if(c&&c.state==='suspended')c.resume()},{passive:true});
+function beep(cls){if(lsGet('sound','on')==='off')return;const c=actx();if(!c)return;try{if(c.state==='suspended')c.resume();const tones=cls?[660,880,660,880,660,880]:[880,1175,880];tones.forEach((f,i)=>{const o=c.createOscillator(),g=c.createGain(),t=c.currentTime+i*.22;o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.12,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+.2);o.connect(g).connect(c.destination);o.start(t);o.stop(t+.21)})}catch(e){}}
+/* a system notification as well when the app is in a background tab, where the browser allows it */
+function sysNote(title,body){try{if(document.hidden&&'Notification' in window&&Notification.permission==='granted')new Notification(title,{body:body||''})}catch(e){}}
+async function alertsOn(){const c=actx();if(c)c.resume();lsSet('sound','on');beep();let ok=false;try{if('Notification' in window)ok=(await Notification.requestPermission())==='granted'}catch(e){}render();toast(ok?'Sound and notifications are on':'Sound is on. This browser does not allow notifications from the app, so keep it open to hear alerts.')}
+function soundOff(){lsSet('sound','off');render();toast('Sound off. Pop-ups still appear.')}
+function pop(title,body,go,cls){const box=$('#pops');if(box.children.length>=3)box.firstElementChild.remove();const d=document.createElement('div');d.className='pop'+(cls?' '+cls:'');d.setAttribute('role','alert');
+  d.innerHTML=`<b>${esc(title)}</b>${body?`<p>${esc(body)}</p>`:''}<div class="acts">${go?`<button class="btn pri" type="button" data-popgo="${esc(go)}">Open</button>`:''}<button class="btn ghost" type="button" data-popx="1">${go?'Later':'OK'}</button></div>`;box.appendChild(d);beep(cls);sysNote(title,body);setTimeout(()=>d.remove(),cls?300000:60000)}
+const known=new Set();const firstSnap=new Set();
+function arrived(key,m,src){if(known.has(key))return;known.add(key);if(!firstSnap.has(src)||m.by===myId)return;
+  if(src==='notices')pop('New notice from '+(m.who||'the school'),m.text.slice(0,220),'messages');
+  else if(m.kind==='out'&&src===myId)pop('Message from '+(m.who||'the school')+(m.pos?' ('+m.pos+')':''),m.text.slice(0,220),'messages');
+  else if(m.kind==='reply'&&msgAdmin()){const t=Object.values(S.teachers).find(x=>x.uid===src);pop('Reply from '+(t?.name||m.who||'a teacher'),m.text.slice(0,220),'messages:'+src)}}
+const inSubs={};
+function watchInbox(){if(!db||!myId)return;const ids=new Set(myTeacher()?[myId]:[]);if(msgAdmin())Object.values(S.teachers).forEach(t=>{if(t.uid)ids.add(t.uid)});
+  ids.forEach(u=>{if(inSubs[u])return;inSubs[u]=db.collection('inbox/'+u+'/msgs').onSnapshot(snap=>{if(snap.metadata&&snap.metadata.fromCache&&!snap.docs.length)return;Object.keys(S.msgs).forEach(k=>{if(k.startsWith(u+'|'))delete S.msgs[k]});
+    snap.docs.forEach(d=>{const m={...d.data(),id:d.id};S.msgs[u+'|'+d.id]=m;arrived(u+'|'+d.id,m,u)});
+    if(!firstSnap.has(u)){firstSnap.add(u);if(u===myId){const n=inboxOf(myId).filter(m=>m.kind==='out'&&!m.readAt&&m.by!==myId).length;if(n&&st.view!=='messages')pop(`You have ${n} unread message${n>1?'s':''}`,'','messages')}}
+    render();if(st.view==='messages')markRead()},()=>{})})}
+/* class reminders: 5 minutes before and when each lesson starts, while the app is open */
+function lessonNow(){const t=myTeacher();if(!t||!TT())return null;const d=new Date(),dow=d.getDay()-1;if(dow<0||dow>4)return null;const ds=ymd(d),x=set_();if(x.termStart&&ds<x.termStart||x.termEnd&&ds>x.termEnd)return null;
+  const mins=d.getHours()*60+d.getMinutes();const L=teacherLessons(t.id).filter(l=>l.d===dow);return {mins,ds,dow,now:L.find(l=>mins>=l.s&&mins<l.e),next:L.find(l=>l.s>mins)}}
+const lsn=l=>`${l.a}, ${S.classes[l.c]?.name||''}${S.classes[l.c]?.room?' ('+S.classes[l.c].room+')':''}`;
+function nowNext(){if(!live||lsGet('remind','on')==='off')return '';const r=lessonNow();if(!r||!r.now&&!(r.next&&r.next.s-r.mins<=15))return '';
+  return `<div class="nownext" role="status">${r.now?`<span><b>Now:</b> ${esc(lsn(r.now))} until ${hm(r.now.e)}</span>`:''}${r.next&&r.next.s-r.mins<=60?`<span><b>Next:</b> ${esc(lsn(r.next))} at ${hm(r.next.s)}</span>`:''}</div>`}
+let lastNN='';
+function remindTick(){if(!live)return;const r=lessonNow();const nn=nowNext();if(nn!==lastNN){lastNN=nn;if(!dlg.open&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName))render()}
+  if(!r||lsGet('remind','on')==='off')return;const done=lsGet('reminded',{});const mark=k=>{done[k]=1;Object.keys(done).forEach(x=>{if(!x.startsWith(r.ds))delete done[x]});lsSet('reminded',done)};
+  const nx=r.next;if(nx&&nx.s-r.mins<=5){const k=r.ds+'|soon|'+nx.s+'|'+nx.c;if(!done[k]){mark(k);pop('Class in '+(nx.s-r.mins)+' minute'+(nx.s-r.mins===1?'':'s'),`${lsn(nx)}, ${hm(nx.s)}–${hm(nx.e)}`,'','cls')}}
+  const n=r.now;if(n&&r.mins-n.s<10){const k=r.ds+'|now|'+n.s+'|'+n.c;if(!done[k]){mark(k);pop('You have a class now',`${lsn(n)}, ${hm(n.s)}–${hm(n.e)}`,'','cls')}}}
+function toggleRemind(){lsSet('remind',lsGet('remind','on')==='off'?'on':'off');render();toast(lsGet('remind','on')==='on'?'Class reminders on':'Class reminders off')}
 function vAccess(){
   const name=me?.name||'';
   if(!myId)return `<div class="gate panel"><h2>Sign in to continue</h2><p>This page could not tell who you are. Sign in to Claude, then open the page again.</p></div>`;
@@ -616,7 +709,7 @@ function teacherGrid(tid){const L=tLayout(tid);if(!L.ls.length)return '<p class=
 function vTimetable(){
   const adm=can('timetable'),ed=isAdmin,tt=TT(),cl=classes();if(!cl.length)return adm&&ed?emptyState():'<p class="empty">The timetable is not ready yet.</p>';
   if(adm&&!ed&&!tt)return '<h2>Timetable</h2><p class="lede">The administrator has not made the timetable yet.</p>';
-  if(!adm){const me_=myTeacher();const n=teacherLessons(me_.id).length;return `<h2>My timetable</h2><p class="lede">${tt?`${n} lessons a week. Made ${esc(new Date(tt.generatedAt).toLocaleDateString(undefined,{dateStyle:'medium'}))}.`:'The administrator has not made the timetable yet.'}</p>${tt?`<div class="bar"><button class="btn pri" data-act="ttMine">Download my timetable (PDF)</button></div>${teacherGrid(me_.id)}`:''}`}
+  if(!adm){const me_=myTeacher();const n=teacherLessons(me_.id).length;return `<h2>My timetable</h2><p class="lede">${tt?`${n} lessons a week. Made ${esc(new Date(tt.generatedAt).toLocaleDateString(undefined,{dateStyle:'medium'}))}.`:'The administrator has not made the timetable yet.'}</p>${tt?`<div class="bar"><button class="btn pri" data-act="ttMine">Download my timetable (PDF)</button><button class="btn" data-act="toggleRemind" aria-pressed="${lsGet('remind','on')!=='off'}">Class reminders: ${lsGet('remind','on')==='off'?'off':'on'}</button></div><p class="note">While this app is open, a reminder pops up 5 minutes before each lesson and when it starts. Keep the app open on your phone during the school day.</p>${teacherGrid(me_.id)}`:''}`}
   if(!['master','class','teacher'].includes(st.ttv))st.ttv='master';
   const clash=ttClashes(),T=Object.values(S.teachers).sort((a,b)=>a.name.localeCompare(b.name));
   if(!st.ttc||!S.classes[st.ttc])st.ttc=cl[0].id;if(!st.ttt||!S.teachers[st.ttt])st.ttt=T[0]?.id||'';
@@ -729,9 +822,13 @@ $('#toastAct').addEventListener('click',()=>{tUndo&&tUndo();$('#toast').classLis
 async function sendReq(){const tid=$('#reqT')?.value;if(!tid)return;const r={id:myId,teacherId:tid,at:Date.now()};S.access[myId]=r;render();try{await db.collection('access').doc(myId).set(r);toast('Request sent')}catch(e){delete S.access[myId];render();toast('Could not send. Ask the administrator to share this page with you as a Contributor.')}}
 
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-act],[data-mark],[data-stu],[data-pay],[data-edit],[data-cls],[data-tch],[data-delpay],[data-pair],[data-approve],[data-decline],[data-unlink],[data-rstu],[data-ttc],[data-ttv],[data-ttd],[data-perm]');if(!t)return;
+  const t=e.target.closest('[data-act],[data-mark],[data-stu],[data-pay],[data-edit],[data-cls],[data-tch],[data-delpay],[data-pair],[data-approve],[data-decline],[data-unlink],[data-rstu],[data-ttc],[data-ttv],[data-ttd],[data-perm],[data-thr],[data-delnote],[data-popgo],[data-popx]');if(!t)return;
   const d=t.dataset;
   if(d.mark){const [a,b,c]=d.mark.split('|');cycle(a,b,c);return}
+  if(d.popx){t.closest('.pop')?.remove();return}
+  if(d.popgo){t.closest('.pop')?.remove();const [v,u]=d.popgo.split(':');if(u)st.thr=u;location.hash=v;if(st.view===v)render();return}
+  if(d.thr){st.thr=d.thr;render();return}
+  if(d.delnote){const n=S.notices[d.delnote];if(n&&(n.by===myId||isAdmin)){del('notices',d.delnote);toast('Notice removed')}return}
   if(d.pair){st.mpair=d.pair;render();return}
   if(d.ttv){st.ttv=d.ttv;st.ttsel='';render();return}
   if(d.ttd){st.ttd=+d.ttd;render();return}
@@ -743,7 +840,7 @@ document.addEventListener('click',e=>{
   if(d.unlink){const tc=S.teachers[d.unlink];dlg.close();put('teachers',{...tc,uid:''});toast('Login removed','Undo',()=>put('teachers',tc));return}
   if(!isAdmin&&(d.stu||d.pay||d.edit||d.cls||d.tch||d.delpay))return;
   if((d.pay||d.delpay)&&!can('fees')||(d.cls||d.tch)&&!can('staff')||d.edit&&!can('students'))return;
-  if(d.perm){if(!(me?.isOwner||!live))return;const [p,a]=d.perm.split('|');const x=set_(),cur={...Object.fromEntries(POS.map(([k])=>[k,permsOf(k)])),...(x.perms||{})};const l=new Set(cur[p]||[]);l.has(a)?l.delete(a):l.add(a);cur[p]=ALLA.filter(k=>l.has(k));put('settings',{...x,perms:cur,id:'school'});return}
+  if(d.perm){if(!(me?.isOwner||!live))return;const [p,a]=d.perm.split('|');const x=set_(),cur={...Object.fromEntries(POS.map(([k])=>[k,permsOf(k)])),...(x.perms||{})};const l=new Set(cur[p]||[]);l.has(a)?l.delete(a):l.add(a);cur[p]=ALLA.filter(k=>l.has(k));cur._known=ALLA;put('settings',{...x,perms:cur,id:'school'});return}
   if(d.pay){e.preventDefault();if(dlg.open)dlg.close();addPayment(d.pay);return}
   if(d.edit){dlg.close();editStudent(S.students[d.edit]);return}
   if(d.stu){e.preventDefault();profile(d.stu);return}
@@ -751,7 +848,7 @@ document.addEventListener('click',e=>{
   if(d.tch){editTeacher(S.teachers[d.tch]);return}
   if(d.delpay){const old=del('payments',d.delpay);toast('Payment deleted','Undo',()=>put('payments',old));return}
   ({sample:loadSample,addStu:()=>editStudent(),addClass:()=>editClass(),addTch:()=>editTeacher(),addPay:()=>addPayment(''),settings:editSettings,exportStu,dlBroad,dlSubj,sendReq,billTerm,nextTerm,rcOne,rcClass,rcZip,rcPrev:()=>rcStep(-1),rcNext:()=>rcStep(1),dlgClose:()=>dlg.close(),dlgDel:()=>{dlg.close();onSave&&onSave.del&&onSave.del()},today:()=>{st.date=TODAY;render()},
-    backupAll,restorePick,doRestore,
+    backupAll,restorePick,doRestore,alertsOn,soundOff,sendMsg,sendAll,sendReply,postNotice,toggleRemind,
     allPresent:()=>{const a=att(st.date,st.cls)||{id:st.date+'_'+st.cls,date:st.date,classId:st.cls,marks:{}};const m={...a.marks};studentsIn(st.cls).forEach(s=>{if(!m[s.id])m[s.id]='P'});put('attendance',{...a,marks:m});toast('Unmarked students set to present')}})[d.act]?.();
 });
 document.addEventListener('change',e=>{const t=e.target;
@@ -785,18 +882,19 @@ document.addEventListener('input',e=>{if(e.target.id==='q'){st.q=e.target.value;
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset?.score){e.preventDefault();const all=[...document.querySelectorAll('[data-score]')];const n=all[all.indexOf(e.target)+1];e.target.blur();const id=n?.id;if(id)setTimeout(()=>document.getElementById(id)?.focus(),0)}});
 
 /* ---------- render ---------- */
-const VIEWS={overview:['Overview',vOverview],students:['Students',vStudents],attendance:['Attendance',vAttendance],marks:['Marks',vMarks],results:['Results',vResults],reports:['Report cards',vReports],timetable:['Timetable',vTimetable],fees:['Fees',vFees],staff:['Staff & classes',vStaff],access:['Connect login',vAccess]};
-const TABS={admin:['overview','students','attendance','marks','results','reports','timetable','fees','staff'],teacher:['marks','timetable','attendance'],pending:['access']};
+const VIEWS={messages:['Messages',vMessages],overview:['Overview',vOverview],students:['Students',vStudents],attendance:['Attendance',vAttendance],marks:['Marks',vMarks],results:['Results',vResults],reports:['Report cards',vReports],timetable:['Timetable',vTimetable],fees:['Fees',vFees],staff:['Staff & classes',vStaff],access:['Connect login',vAccess]};
+const TABS={admin:['overview','students','attendance','marks','results','reports','timetable','fees','messages','staff'],teacher:['marks','timetable','attendance','messages'],pending:['access']};
 async function fillNames(){if(!user)return;const els=[...document.querySelectorAll('[data-uid]')];if(!els.length)return;const ps=await user.profiles([...new Set(els.map(e=>e.dataset.uid))]);els.forEach(e=>{e.textContent=ps[e.dataset.uid]?.name||'A Claude user'})}
 function render(){attCache={};
   const s=set_(),rl=role(),tabs=myTabs();
   $('#schoolName').textContent=s.name;$('#termLbl').textContent=curTerm();
   const h=location.hash.slice(1);st.view=tabs.includes(h)?h:tabs[0];
-  $('#nav').innerHTML=tabs.map(k=>`<a href="#${k}"${k===st.view?' aria-current="page"':''}>${esc(VIEWS[k][0])}</a>`).join('');
+  const un=unread();document.title=(un?'('+un+') ':'')+(s.name||'School records');
+  $('#nav').innerHTML=tabs.map(k=>`<a href="#${k}"${k===st.view?' aria-current="page"':''}>${esc(VIEWS[k][0])}${k==='messages'&&un?`<span class="badge" aria-label="${un} unread">${un}</span>`:''}</a>`).join('');
   const m=$('#mode');if(live){m.classList.add('live');m.textContent=rl==='admin'?(fullAccess()?'Administrator':posName(myTeacher())+': '+myTeacher().name):rl==='teacher'?posName(myTeacher())+': '+myTeacher().name:'Not linked yet'}
   const ae=document.activeElement,fid=ae&&ae.id,sel=ae&&'selectionStart' in ae&&ae.type!=='number'?[ae.selectionStart,ae.selectionEnd]:null;
   if(live&&BASE.some(c=>!loaded.has(c))){$('#view').innerHTML='<p class="empty">Loading records…</p>';return}
-  $('#view').innerHTML=(isAdmin&&live&&!me?.isOwner&&!myTeacher()&&Object.keys(S.teachers).length?linkBanner():'')+VIEWS[st.view][1]();
+  $('#view').innerHTML=nowNext()+(isAdmin&&live&&!me?.isOwner&&!myTeacher()&&Object.keys(S.teachers).length?linkBanner():'')+VIEWS[st.view][1]();
   if(fid&&!dlg.contains(ae)){const n=document.getElementById(fid);if(n&&n!==ae){n.focus();try{sel&&n.setSelectionRange(sel[0],sel[1])}catch(e){}}}
   if(inked){const b=document.querySelector(`[data-mark="${CSS.escape(inked)}"]`);if(b){b.classList.add('ink');b.focus()}inked=''}
   fillNames();
@@ -825,7 +923,8 @@ function watch(col,ref,one){ref.onSnapshot(snap=>{
     else{if(snap.metadata&&snap.metadata.fromCache&&!snap.docs.length)return;const o={};snap.docs.forEach(d=>{o[d.id]={...d.data(),id:d.id}});S[col]=o}
     loaded.add(col);if(col==='students'&&isAdmin)Object.values(S.students).forEach(x=>{const p=pickPriv(x);if(Object.keys(p).length)oldPriv[x.id]=p});
     if(col==='students'||col==='contacts'){mergeContacts();moveContacts()}
-    if(col==='teachers')watchSheets();render();
+    if(col==='notices'){(snap.docs||[]).forEach(d=>arrived('n|'+d.id,{...d.data(),id:d.id},'notices'));firstSnap.add('notices')}
+    if(col==='teachers'||col==='settings'){watchSheets();watchInbox()}render();
   },err=>{loaded.add(col);if(isAdmin||BASE.includes(col)&&col!=='settings')toast('Could not load '+col+': '+(err&&err.message||'error'));render()})}
 (async()=>{
   try{db=await window.claude?.use?.('db')}catch(e){db=null}
@@ -834,10 +933,10 @@ function watch(col,ref,one){ref.onSnapshot(snap=>{
   me=user?await user.me():null;myId=me?.id||null;isAdmin=!!(me&&(me.isOwner||me.canEdit));
   live=true;clearTimeout(fallback);render();
   setTimeout(()=>{if(BASE.some(c=>!loaded.has(c))){BASE.forEach(c=>loaded.add(c));toast('Some records are slow to load');render()}},10000);
-  BASE.forEach(c=>watch(c,db.collection(c)));watch('timetable',db.collection('timetable'));
+  BASE.forEach(c=>watch(c,db.collection(c)));watch('timetable',db.collection('timetable'));watch('notices',db.collection('notices'));setInterval(remindTick,20000);setTimeout(remindTick,3000);
   if(isAdmin){watch('contacts',db.collection('contacts'));watch('payments',db.collection('payments'));watch('bills',db.collection('bills'));watch('remarks',db.collection('remarks'));watch('access',db.collection('access'))}
   else if(myId)watch('access',db.collection('access').doc(myId),true);
-  watchSheets();
+  watchSheets();watchInbox();
 })();
 }
 </script>
