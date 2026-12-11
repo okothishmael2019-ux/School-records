@@ -1,4 +1,4 @@
-# School records
+# Miles Solutions
 
 A school data management app in a single HTML file. No server, build step or install is needed.
 
@@ -11,8 +11,9 @@ A school data management app in a single HTML file. No server, build step or ins
 - **Results:** a broadsheet with class positions, subject means, grade spreads and which mark sheets are in, downloadable as CSV for Excel.
 - **Report cards:** one-page PDF report cards per student with marks, grades, class position, attendance and remarks; download one, a whole class in one PDF, or separate PDFs in a ZIP.
 - **Timetable:** set CBE lessons per week and the school day for Primary and Junior School, then generate a clash-free timetable from the learning areas assigned to each teacher. View and download the master timetable, class timetables and a personal timetable for each teacher (PDF); teachers see their own when they sign in.
-- **Fees:** billed, paid and outstanding amounts, recording payments with receipt numbers, and a payments log.
-- **Staff & classes:** teachers, classes, rooms and school settings (name, term, currency, subjects).
+- **School years:** terms carry their year (Term 1 2026); past terms stay available. At the end of Term 3, promote learners to their next class; each learner's past classes are kept so old results and report cards stay correct.
+- **Fees:** bill each term, with unpaid balances carried forward; billed, paid and outstanding amounts, recording payments with receipt numbers, and a payments log.
+- **Staff & classes:** staff positions (HOI, Deputy HOI, Senior Teacher, Head of Department); teachers, classes, rooms and school settings (name, term, currency, subjects).
 
 ## How to use it
 
