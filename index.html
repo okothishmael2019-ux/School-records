@@ -886,13 +886,16 @@ document.addEventListener('input',e=>{if(e.target.id==='q'){st.q=e.target.value;
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset?.score){e.preventDefault();const all=[...document.querySelectorAll('[data-score]')];const n=all[all.indexOf(e.target)+1];e.target.blur();const id=n?.id;if(id)setTimeout(()=>document.getElementById(id)?.focus(),0)}});
 
 /* QR code scanning for staff clocking */
-let scannerStream=null;
-async function startQRScan(){const cv=document.createElement('canvas');const ctx=cv.getContext('2d');const v=document.createElement('video');v.style.display='none';document.body.appendChild(v);
-  try{scannerStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});v.srcObject=scannerStream;v.onloadedmetadata=()=>{v.play();scanLoop()}}
-  catch(e){toast('Camera access denied. '+(e.message||''))}}
-function scanLoop(){if(!scannerStream)return;const cv=document.querySelector('[data-scan="cv"]');if(!cv)return;const v=cv.querySelector('video');if(!v||!v.srcObject||!v.srcObject.getTracks().length){if(scannerStream){scannerStream.getTracks().forEach(t=>t.stop());scannerStream=null}return}
-  const ctx=cv.getContext('2d');ctx.drawImage(v,0,0,cv.width,cv.height);const imgData=ctx.getImageData(0,0,cv.width,cv.height);const code=jsQR(imgData.data,cv.width,cv.height);if(code&&code.data){stopQRScan();processClock(code.data)}else setTimeout(scanLoop,100)}
-function stopQRScan(){if(scannerStream){scannerStream.getTracks().forEach(t=>t.stop());scannerStream=null}const cv=document.querySelector('[data-scan="cv"]');if(cv&&cv.parentNode)cv.parentNode.removeChild(cv)}
+let scannerStream=null,scanVideo=null;
+async function startQRScan(){
+  try{scannerStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:400},height:{ideal:300}}});
+    const cv=document.querySelector('[data-scan="cv"]');if(!cv)return;scanVideo=document.createElement('video');scanVideo.setAttribute('playsinline','');scanVideo.setAttribute('autoplay','');scanVideo.setAttribute('muted','');
+    scanVideo.srcObject=scannerStream;scanVideo.onloadedmetadata=()=>{scanVideo.play();scanLoop()};cv.style.display='block'}
+  catch(e){toast('Camera access denied or not available. '+(e.message||''))}}
+function scanLoop(){if(!scannerStream||!scanVideo)return;const cv=document.querySelector('[data-scan="cv"]');if(!cv)return;
+  try{const ctx=cv.getContext('2d');ctx.drawImage(scanVideo,0,0,cv.width,cv.height);const imgData=ctx.getImageData(0,0,cv.width,cv.height);const code=jsQR(imgData.data,cv.width,cv.height);if(code&&code.data){stopQRScan();processClock(code.data)}else setTimeout(scanLoop,100)}
+  catch(e){setTimeout(scanLoop,100)}}
+function stopQRScan(){if(scannerStream){scannerStream.getTracks().forEach(t=>t.stop());scannerStream=null}if(scanVideo){scanVideo.srcObject=null;scanVideo=null}const cv=document.querySelector('[data-scan="cv"]');if(cv)cv.style.display='none'}
 async function processClock(data){if(data!=='clock-in-out')return;let tid=myTeacher()?.id;if(!tid&&isAdmin){tid='admin_'+myId}if(!tid){toast('You are not linked to a teacher. Ask admin to approve your login request.');return}
   const s=set_();const lat=+s.clockGPSLat,lng=+s.clockGPSLng;if(!lat||!lng||isNaN(lat)||isNaN(lng)){toast('School GPS location not set. Ask administrator to add it in Staff & classes settings.');return}
   try{const pos=await new Promise((resolve,reject)=>{navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:10000})});
