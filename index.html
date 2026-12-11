@@ -29,6 +29,7 @@ button,input,select{font:inherit;color:inherit}
 nav{display:flex;gap:2px;overflow-x:auto;max-width:1240px;margin:12px auto 0}
 nav a{flex:none;color:#c9d2ee;text-decoration:none;padding:10px 14px;border-radius:8px 8px 0 0;font-size:15px}
 nav a[aria-current=page]{background:var(--bg);color:var(--ink);font-weight:700}
+@media (max-width:520px){nav a{padding:10px 8px;font-size:14px}}
 main{max-width:1240px;margin:auto;padding:22px max(4vw,16px) 60px}
 h2{font-size:clamp(24px,3vw,32px);line-height:1.1;letter-spacing:-.02em;margin:0 0 4px}
 h3{font-size:18px;margin:0 0 10px}
@@ -891,6 +892,7 @@ function render(){attCache={};
   const h=location.hash.slice(1);st.view=tabs.includes(h)?h:tabs[0];
   const un=unread();document.title=(un?'('+un+') ':'')+(s.name||'School records');
   $('#nav').innerHTML=tabs.map(k=>`<a href="#${k}"${k===st.view?' aria-current="page"':''}>${esc(VIEWS[k][0])}${k==='messages'&&un?`<span class="badge" aria-label="${un} unread">${un}</span>`:''}</a>`).join('');
+  const cur=$('#nav [aria-current]');if(cur&&cur.offsetLeft+cur.offsetWidth>$('#nav').clientWidth+$('#nav').scrollLeft)$('#nav').scrollLeft=cur.offsetLeft-8;
   const m=$('#mode');if(live){m.classList.add('live');m.textContent=rl==='admin'?(fullAccess()?'Administrator':posName(myTeacher())+': '+myTeacher().name):rl==='teacher'?posName(myTeacher())+': '+myTeacher().name:'Not linked yet'}
   const ae=document.activeElement,fid=ae&&ae.id,sel=ae&&'selectionStart' in ae&&ae.type!=='number'?[ae.selectionStart,ae.selectionEnd]:null;
   if(live&&BASE.some(c=>!loaded.has(c))){$('#view').innerHTML='<p class="empty">Loading records…</p>';return}
