@@ -7,7 +7,7 @@ A school data management app in a single HTML file. No server, build step or ins
 - **Overview:** this week's class register, enrolment, today's attendance, fees collected, term average, class comparison and the largest fee balances.
 - **Students:** search, filter by class, add, edit and delete students, open a full profile, and export the list as CSV.
 - **Attendance:** take the register for any class and day (present, late, absent), or mark everyone present at once.
-- **Marks:** mark sheets by class, subject and term, with letter grades (A 80+, B 70+, C 60+, D 50+, E below 50).
+- **Marks:** mark sheets by class, subject and term, graded on the Kenyan CBE scale: EE, ME, AE, BE for Primary (Grades 1–6) and EE1 to BE2 with 8 to 1 points for Junior School (Grades 7–9); score bands can be changed in settings.
 - **Results:** a broadsheet with class positions, subject means, grade spreads and which mark sheets are in, downloadable as CSV for Excel.
 - **Report cards:** one-page PDF report cards per student with marks, grades, class position, attendance and remarks; download one, a whole class in one PDF, or separate PDFs in a ZIP.
 - **Fees:** billed, paid and outstanding amounts, recording payments with receipt numbers, and a payments log.

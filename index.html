@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>School records</title>
-<meta name="claude:search" content="A school data management app where each teacher signs in, sees only the classes and subjects assigned to them and enters marks, while the administrator manages students, attendance registers, fees and staff, and analyses term results with class positions, subject means and grade spreads, downloads them as spreadsheets and prints PDF report cards for parents. It looks like an exercise book with ruled lines, a red margin and hand-written register marks. Also called a school management system, gradebook, mark entry or results broadsheet.">
+<meta name="claude:search" content="A school data management app where each teacher signs in, sees only the classes and subjects assigned to them and enters marks, while the administrator manages students, attendance registers, fees and staff, and analyses term results on the Kenyan CBE scale (performance levels EE, ME, AE, BE, and EE1 to BE2 for Junior School) with learning area means and level spreads, downloads them as spreadsheets and prints PDF report cards for parents. It looks like an exercise book with ruled lines, a red margin and hand-written register marks. Also called a school management system, gradebook, mark entry or results broadsheet.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;700&family=Caveat:wght@700&display=swap" rel="stylesheet">
 <style>
@@ -104,7 +104,9 @@ dialog::backdrop{background:#0b0e1699}
 .card b{font-size:16px}.card span{font-size:13px;color:var(--mute)}
 .stackbar{display:flex;height:22px;border-radius:6px;overflow:hidden;background:var(--soft)}
 .stackbar i{display:block;height:100%}
-.gA{background:var(--blue)}.gB{background:color-mix(in srgb,var(--blue) 62%,var(--paper))}.gC{background:color-mix(in srgb,var(--blue) 32%,var(--paper))}.gD{background:color-mix(in srgb,var(--yel) 55%,var(--paper))}.gE{background:var(--red)}
+.gEE{background:var(--blue)}.gME{background:color-mix(in srgb,var(--blue) 45%,var(--paper))}.gAE{background:color-mix(in srgb,var(--yel) 60%,var(--paper))}.gBE{background:var(--red)}
+.lv{font-size:13px;font-weight:700}.lv.EE{color:var(--blue)}.lv.ME{color:var(--ink)}.lv.AE{color:var(--yel)}.lv.BE{color:var(--red)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{font-size:13px;padding:3px 8px;border-radius:6px;border:1.5px solid var(--rule);white-space:nowrap}.chip.ok{color:var(--blue);font-weight:700}.chip.part{color:var(--yel);font-weight:700}.chip.none{color:var(--red)}
 .subrow{display:grid;grid-template-columns:minmax(0,8em) minmax(0,1fr) 4.5em;gap:12px;align-items:center;font-size:15px}
 .subrow .v{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute);margin-top:10px}
@@ -167,19 +169,31 @@ const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const BASE=['settings','classes','teachers','students','attendance'];
 const COLS=[...BASE,'payments','access','sheets','remarks'];
 const S={};COLS.forEach(c=>S[c]={});
-const DEF={name:'School records',currency:'KES',term:'Term 1',subjects:'Mathematics, English, Science, History, Art',address:'',head:'',termStart:'',termEnd:'',nextTerm:''};
+const DEF={name:'School records',currency:'KES',term:'Term 1',subjects:'English, Kiswahili, Mathematics, Science & Technology, Agriculture & Nutrition, Social Studies, Creative Arts, Religious Education',subjectsJ:'English, Kiswahili, Mathematics, Integrated Science, Pre-Technical Studies, Social Studies, Agriculture & Nutrition, Creative Arts & Sports, Religious Education',bandsP:'75, 41, 21',bandsJ:'90, 75, 58, 41, 31, 21, 11',posOnReport:'no',address:'',head:'',termStart:'',termEnd:'',nextTerm:''};
 const st={view:'',cls:'',date:TODAY,q:'',fcls:'',mpair:'',mterm:'',rterm:'',rcls:'',rcterm:'',rccls:'',rcsid:''};
 let db=null,user=null,me=null,myId='local',isAdmin=true,live=false;const loaded=new Set();
 
 const set_=()=>({...DEF,...(S.settings.school||{})});
-const subjects=()=>set_().subjects.split(',').map(s=>s.trim()).filter(Boolean);
+const splitList=v=>String(v||'').split(',').map(x=>x.trim()).filter(Boolean);
+const isJunior=cid=>{const c=S.classes[cid];if(!c)return false;if(c.level)return c.level==='junior';return /(^|\D)(7|8|9)(\D|$)/.test(c.name)};
+const subjectsFor=cid=>splitList(isJunior(cid)?set_().subjectsJ:set_().subjects);
+const subjects=cid=>cid?subjectsFor(cid):[...new Set([...splitList(set_().subjects),...splitList(set_().subjectsJ)])];
+const thr=(v,def)=>{const a=splitList(v).map(Number);return a.length===def.length&&a.every(n=>!isNaN(n))?a:def};
+function scale(cid){if(isJunior(cid)){const t=thr(set_().bandsJ,[90,75,58,41,31,21,11]);return ['EE1','EE2','ME1','ME2','AE1','AE2','BE1','BE2'].map((c,i)=>({c,min:i<7?t[i]:0,p:8-i}))}const t=thr(set_().bandsP,[75,41,21]);return ['EE','ME','AE','BE'].map((c,i)=>({c,min:i<3?t[i]:0,p:4-i}))}
+const lvl=(v,cid)=>v==null||v===''||isNaN(v)?null:scale(cid).find(x=>v>=x.min);
+const LVS=['EE','ME','AE','BE'];
+const LV={EE:'Exceeding expectations',ME:'Meeting expectations',AE:'Approaching expectations',BE:'Below expectations'};
+const mainL=l=>l?l.c.slice(0,2):'';
+const maxPts=cid=>isJunior(cid)?8:4;
+function bandText(cid){const sc=scale(cid);return sc.map((x,i)=>`${x.c} ${x.min}–${i?sc[i-1].min-1:100}`).join(' · ')}
+const ABBR={'English':'ENG','Kiswahili':'KIS','Mathematics':'MAT','Science & Technology':'S&T','Integrated Science':'ISC','Pre-Technical Studies':'PTS','Agriculture & Nutrition':'AGN','Social Studies':'SST','Creative Arts':'CA','Creative Arts & Sports':'CAS','Religious Education':'RE'};
+const abbr=s=>ABBR[s]||(s.includes(' ')?s.split(/\s+/).filter(w=>/^[A-Za-z]/.test(w)).map(w=>w[0]).join('').toUpperCase():s.slice(0,3).toUpperCase());
 const money=n=>set_().currency+' '+Math.round(n).toLocaleString();
 const sname=s=>s?(s.first+' '+s.last):'Unknown';
 const byName=(a,b)=>(a.last+a.first).localeCompare(b.last+b.first);
 const classes=()=>Object.values(S.classes).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
 const studentsIn=cid=>Object.values(S.students).filter(s=>!cid||s.classId===cid).sort(byName);
 const paid=sid=>Object.values(S.payments).filter(p=>p.studentId===sid).reduce((a,p)=>a+(+p.amount||0),0);
-const letter=n=>n==null||n===''||isNaN(n)?'':n>=80?'A':n>=70?'B':n>=60?'C':n>=50?'D':'E';
 const schoolDays=(end,n)=>{const out=[];const d=parseYmd(end);while(out.length<n){if(d.getDay()%6)out.unshift(ymd(d));d.setDate(d.getDate()-1)}return out};
 const dayLbl=s=>parseYmd(s).toLocaleDateString(undefined,{weekday:'short',day:'numeric'});
 const att=(date,cid)=>S.attendance[date+'_'+cid];
@@ -200,15 +214,15 @@ function sheetFor(cid,sub,term){
 }
 const scoreOf=(sh,sid)=>{const v=sh?.scores?.[sid];return v===''||v==null?null:+v};
 function results(term,cid){
-  const subs=subjects();const sh={};classes().forEach(c=>subs.forEach(s=>sh[c.id+'|'+s]=sheetFor(c.id,s,term)?.sheet));
-  const rows=studentsIn('').map(s=>{const sc={};let tot=0,n=0;subs.forEach(sub=>{const v=scoreOf(sh[s.classId+'|'+sub],s.id);sc[sub]=v;if(v!=null){tot+=v;n++}});return {s,sc,tot,n,mean:n?tot/n:null}});
+  const sh={};classes().forEach(c=>subjectsFor(c.id).forEach(s=>sh[c.id+'|'+s]=sheetFor(c.id,s,term)?.sheet));
+  const rows=studentsIn('').map(s=>{const sc={},lv={};let tot=0,n=0,pts=0;subjectsFor(s.classId).forEach(sub=>{const v=scoreOf(sh[s.classId+'|'+sub],s.id);sc[sub]=v;if(v!=null){const l=lvl(v,s.classId);lv[sub]=l;tot+=v;n++;pts+=l.p}});const mean=n?tot/n:null;return {s,sc,lv,tot,n,pts,ptsMax:n*maxPts(s.classId),mean,lv0:lvl(mean,s.classId)}});
   const byCls={};rows.forEach(r=>(byCls[r.s.classId]=byCls[r.s.classId]||[]).push(r));
   Object.values(byCls).forEach(list=>{list.sort((a,b)=>(b.mean??-1)-(a.mean??-1));let last=null,pos=0;list.forEach((r,i)=>{if(r.mean==null){r.pos=null;return}if(r.mean!==last){pos=i+1;last=r.mean}r.pos=pos;r.of=list.filter(x=>x.mean!=null).length})});
   const out=rows.filter(r=>!cid||r.s.classId===cid);
   out.sort((a,b)=>cid?(a.pos??1e9)-(b.pos??1e9):((S.classes[a.s.classId]?.name||'').localeCompare(S.classes[b.s.classId]?.name||'',undefined,{numeric:true})||(a.pos??1e9)-(b.pos??1e9)));
   return {rows:out,sh};
 }
-function subjectStats(rows,sub){const v=rows.map(r=>r.sc[sub]).filter(x=>x!=null);const d={A:0,B:0,C:0,D:0,E:0};v.forEach(x=>d[letter(x)]++);return {n:v.length,mean:v.length?v.reduce((a,b)=>a+b,0)/v.length:null,max:v.length?Math.max(...v):null,min:v.length?Math.min(...v):null,pass:v.length?v.filter(x=>x>=50).length/v.length:null,d}}
+function subjectStats(rows,sub){const v=rows.filter(r=>r.sc[sub]!=null);const x=v.map(r=>r.sc[sub]);const d={EE:0,ME:0,AE:0,BE:0};v.forEach(r=>d[mainL(r.lv[sub])]++);return {n:x.length,mean:x.length?x.reduce((a,b)=>a+b,0)/x.length:null,max:x.length?Math.max(...x):null,min:x.length?Math.min(...x):null,pass:x.length?(d.EE+d.ME)/x.length:null,d}}
 const termMean=(term,sids)=>{const {rows}=results(term,'');const v=rows.filter(r=>!sids||sids.has(r.s.id)).flatMap(r=>Object.values(r.sc).filter(x=>x!=null));return v.length?v.reduce((a,b)=>a+b,0)/v.length:null};
 
 /* ---------- storage ---------- */
@@ -229,15 +243,15 @@ function sample(owner){
   const F=['Amina','Brian','Chloe','David','Esther','Felix','Grace','Hassan','Ivy','James','Kezia','Liam','Mercy','Noah','Olivia','Peter','Rose','Samuel','Tasha','Victor','Wanjiru','Yusuf','Zara','Daniel'];
   const L=['Achieng','Baker','Chen','Diallo','Evans','Fernandes','Gitau','Hughes','Ibrahim','Jensen','Kamau','Lopez','Mensah','Nakamura','Otieno','Patel','Quinn','Rossi','Smith','Tanaka','Usman','Varga','Wright','Zhou'];
   const out={settings:{school:{id:'school',...DEF,name:'Hillside Primary'}},teachers:{},classes:{},students:{},attendance:{},payments:{},sheets:{}};
-  const subs=DEF.subjects.split(', '),C=['c1','c2','c3'];
-  [['t1','Ruth Mwangi','Mathematics',['Mathematics']],['t2','George Ochieng','English',['English']],['t3','Linda Carter','Science',['Science']],['t4','Samir Haddad','History',['History','Art']]].forEach(([id,name,subject,ss],i)=>out.teachers[id]={id,name,subject,phone:'0700 555 10'+(i+1),email:name.split(' ')[0].toLowerCase()+'@school.example',assignments:C.flatMap(c=>ss.map(s=>c+'|'+s))});
-  [['c1','Grade 6 East','t1','Room 4'],['c2','Grade 6 West','t2','Room 5'],['c3','Grade 7','t3','Room 8']].forEach(([id,name,teacherId,room])=>out.classes[id]={id,name,teacherId,room});
+  const C=['c1','c2','c3'],SP=splitList(DEF.subjects),SJ=splitList(DEF.subjectsJ),sf=c=>c==='c3'?SJ:SP;
+  [['c1','Grade 6 East','t1','Room 4','primary'],['c2','Grade 6 West','t2','Room 5','primary'],['c3','Grade 7 Blue','t3','Room 8','junior']].forEach(([id,name,teacherId,room,level])=>out.classes[id]={id,name,teacherId,room,level});
+  [['t1','Ruth Mwangi','Mathematics',['Mathematics']],['t2','George Ochieng','English',['English','Kiswahili']],['t3','Linda Carter','Science',['Science & Technology','Integrated Science']],['t4','Samir Haddad','Social Studies',['Social Studies','Religious Education']]].forEach(([id,name,subject,ss],i)=>out.teachers[id]={id,name,subject,phone:'0700 555 10'+(i+1),email:name.split(' ')[0].toLowerCase()+'@school.example',assignments:C.flatMap(c=>ss.filter(s=>sf(c).includes(s)).map(s=>c+'|'+s))});
   const days=schoolDays(TODAY,5);const ab={};
   F.forEach((f,i)=>{const id='s'+(i+1);const classId=C[i%3];const fee=classId==='c3'?24000:21000;ab[id]=45+rnd()*45;
     out.students[id]={id,adm:'HP'+(1040+i),first:f,last:L[(i*7)%24],classId,gender:i%2?'M':'F',dob:(classId==='c3'?2014:2015)+'-'+pad(1+Math.floor(rnd()*12))+'-'+pad(1+Math.floor(rnd()*27)),guardian:pick(['Mr','Mrs','Ms'])+' '+L[(i*7)%24],phone:'0711 555 '+(200+i),fee};
     const pp=rnd();if(pp>.15){const n=pp>.55?2:1;for(let k=0;k<n;k++){const pid='p'+id+k;out.payments[pid]={id:pid,studentId:id,amount:Math.round(fee*.5),date:days[k*2]||TODAY,ref:'RC'+(5100+i*3+k),method:pick(['Bank','Mobile money','Cash'])}}}
   });
-  C.forEach(c=>subs.forEach(sub=>{if(c==='c3'&&sub==='Art')return;const id=sheetId(c,sub,'Term 1');const scores={};Object.values(out.students).filter(s=>s.classId===c).forEach(s=>{if(c==='c2'&&sub==='History'&&rnd()<.4)return;scores[s.id]=Math.max(20,Math.min(99,Math.round(ab[s.id]+(rnd()-.5)*24)))});out.sheets[owner+'|'+id]={id,classId:c,subject:sub,term:'Term 1',scores,updatedAt:Date.now()}}));
+  C.forEach(c=>sf(c).forEach(sub=>{if(c==='c3'&&sub==='Pre-Technical Studies')return;const id=sheetId(c,sub,'Term 1');const scores={};Object.values(out.students).filter(s=>s.classId===c).forEach(s=>{if(c==='c2'&&sub==='Social Studies'&&rnd()<.4)return;scores[s.id]=Math.max(20,Math.min(99,Math.round(ab[s.id]+(rnd()-.5)*24)))});out.sheets[owner+'|'+id]={id,classId:c,subject:sub,term:'Term 1',scores,updatedAt:Date.now()}}));
   days.forEach(d=>C.forEach(c=>{if(d===TODAY&&c!=='c1')return;const marks={};Object.values(out.students).filter(s=>s.classId===c).forEach(s=>{const r=rnd();marks[s.id]=r<.08?'A':r<.15?'L':'P'});out.attendance[d+'_'+c]={id:d+'_'+c,date:d,classId:c,marks}}));
   return out;
 }
@@ -301,37 +315,38 @@ function vAttendance(){
 }
 
 function vMarks(){
-  const subs=subjects(),adm=role()==='admin';if(!st.mterm)st.mterm=set_().term;const term=st.mterm;
-  const pairs=adm?classes().flatMap(c=>subs.map(s=>c.id+'|'+s)):asg(myTeacher()).filter(p=>S.classes[p.split('|')[0]]);
-  if(!pairs.length)return adm?emptyState():`<div class="panel empty"><h2>No classes assigned yet</h2><p>The administrator assigns your classes and subjects under Staff &amp; classes. They will appear here as soon as that's done.</p></div>`;
+  const adm=role()==='admin';if(!st.mterm)st.mterm=set_().term;const term=st.mterm;
+  const pairs=adm?classes().flatMap(c=>subjectsFor(c.id).map(s=>c.id+'|'+s)):asg(myTeacher()).filter(p=>S.classes[p.split('|')[0]]);
+  if(!pairs.length)return adm?emptyState():`<div class="panel empty"><h2>No classes assigned yet</h2><p>The administrator assigns your classes and learning areas under Staff &amp; classes. They will appear here as soon as that's done.</p></div>`;
   if(!pairs.includes(st.mpair))st.mpair=pairs[0];
   const [cid,sub]=st.mpair.split('|');const r=sheetFor(cid,sub,term);const sh=r?.sheet;const ss=studentsIn(cid);
   const sc=ss.map(s=>scoreOf(sh,s.id)).filter(v=>v!=null);const mean=sc.length?sc.reduce((a,b)=>a+b,0)/sc.length:null;
   const prog=p=>{const [c,s]=p.split('|');const x=sheetFor(c,s,term)?.sheet;const n=studentsIn(c).filter(st_=>scoreOf(x,st_.id)!=null).length;return [n,studentsIn(c).length]};
-  const picker=adm?`<label>Class<select id="mCls">${classOpts(cid)}</select></label><label>Subject<select id="mSub">${subs.map(s=>`<option${s===sub?' selected':''}>${esc(s)}</option>`).join('')}</select></label>`:'';
-  const cards=adm?'':`<div class="cards">${pairs.map(p=>{const [c,s]=p.split('|');const [n,t]=prog(p);return `<button class="card" data-pair="${esc(p)}" aria-pressed="${p===st.mpair}"><b>${esc(s)}</b><span>${esc(S.classes[c].name)}</span><div class="meter${n<t?'':''}"><i style="width:${t?n/t*100:0}%"></i></div><span>${n} of ${t} marks entered</span></button>`}).join('')}</div>`;
-  const owner=teacherFor(cid,sub);
-  return `<h2>${adm?'Enter marks':'My mark sheets'}</h2><p class="lede">Type each student's mark out of 100. Marks save as you leave each box. Grades: A 80+, B 70+, C 60+, D 50+, E below 50.</p>
+  const picker=adm?`<label>Class<select id="mCls">${classOpts(cid)}</select></label><label>Learning area<select id="mSub">${subjectsFor(cid).map(s=>`<option${s===sub?' selected':''}>${esc(s)}</option>`).join('')}</select></label>`:'';
+  const cards=adm?'':`<div class="cards">${pairs.map(p=>{const [c,s]=p.split('|');const [n,t]=prog(p);return `<button class="card" data-pair="${esc(p)}" aria-pressed="${p===st.mpair}"><b>${esc(s)}</b><span>${esc(S.classes[c].name)}</span><div class="meter"><i style="width:${t?n/t*100:0}%"></i></div><span>${n} of ${t} scores entered</span></button>`}).join('')}</div>`;
+  const owner=teacherFor(cid,sub),ml=lvl(mean,cid);
+  return `<h2>${adm?'Enter scores':'My mark sheets'}</h2><p class="lede">Type each learner's score out of 100; the performance level fills in by itself. Scores save as you leave each box.</p>
   <div class="bar">${picker}<label>Term<select id="mTerm">${termOpts(term)}</select></label></div>${cards}
-  <div class="grid2"><div class="tw"><table class="t"><thead><tr><th>Student</th><th class="r">Mark</th><th class="r">Grade</th></tr></thead><tbody>${ss.map(s=>{const v=scoreOf(sh,s.id);return `<tr><td>${esc(sname(s))} <span class="note">${esc(s.adm)}</span></td><td class="r"><input class="score" type="number" min="0" max="100" inputmode="numeric" id="sc_${esc(s.id)}" data-score="${esc(s.id)}" value="${v??''}" aria-label="Mark for ${esc(sname(s))}"></td><td class="r"><b>${letter(v)}</b></td></tr>`}).join('')||'<tr><td colspan="3" class="empty">No students in this class.</td></tr>'}</tbody></table></div>
-  <div class="panel" style="margin-top:0"><h3>${esc(sub)} · ${esc(S.classes[cid].name)} · ${esc(term)}</h3><div class="figs"><div class="fig"><b>${mean==null?'–':r1(mean)}</b><span>class mean</span></div><div class="fig"><b>${sc.length}/${ss.length}</b><span>marks entered</span></div></div>
-  <div class="rows" style="margin-top:14px">${['A','B','C','D','E'].map(L=>{const n=sc.filter(v=>letter(v)===L).length;return `<div class="rowm"><span>Grade ${L}</span><div class="meter${L==='E'?' red':''}"><i style="width:${sc.length?n/sc.length*100:0}%"></i></div><span class="v">${n}</span></div>`}).join('')}</div>
-  <p class="note">${adm?`Subject teacher: ${esc(owner?.name||'not assigned')}. `:''}${sh?.updatedAt?'Last saved '+esc(new Date(sh.updatedAt).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}))+'.':'Nothing saved yet.'}</p></div></div>`;
+  <div class="grid2"><div class="tw"><table class="t"><thead><tr><th>Learner</th><th class="r">Score</th><th class="r">Level</th><th class="r">Points</th></tr></thead><tbody>${ss.map(s=>{const v=scoreOf(sh,s.id),l=lvl(v,cid);return `<tr><td>${esc(sname(s))} <span class="note">${esc(s.adm)}</span></td><td class="r"><input class="score" type="number" min="0" max="100" inputmode="numeric" id="sc_${esc(s.id)}" data-score="${esc(s.id)}" value="${v??''}" aria-label="Score for ${esc(sname(s))}"></td><td class="r"><b class="lv ${mainL(l)}">${l?l.c:''}</b></td><td class="r">${l?l.p:''}</td></tr>`}).join('')||'<tr><td colspan="4" class="empty">No learners in this class.</td></tr>'}</tbody></table></div>
+  <div class="panel" style="margin-top:0"><h3>${esc(sub)} · ${esc(S.classes[cid].name)} · ${esc(term)}</h3><div class="figs"><div class="fig"><b>${mean==null?'–':r1(mean)}</b><span>class mean${ml?', '+ml.c:''}</span></div><div class="fig"><b>${sc.length}/${ss.length}</b><span>scores entered</span></div></div>
+  <div class="rows" style="margin-top:14px">${LVS.map(L=>{const n=sc.filter(v=>mainL(lvl(v,cid))===L).length;return `<div class="rowm"><span>${L} <span class="note">${esc(LV[L].split(' ')[0])}</span></span><div class="meter${L==='BE'?' red':''}"><i style="width:${sc.length?n/sc.length*100:0}%"></i></div><span class="v">${n}</span></div>`}).join('')}</div>
+  <p class="note">${isJunior(cid)?'Junior School':'Primary'} scale: ${esc(bandText(cid))}.</p>
+  <p class="note">${adm?`Learning area teacher: ${esc(owner?.name||'not assigned')}. `:''}${sh?.updatedAt?'Last saved '+esc(new Date(sh.updatedAt).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}))+'.':'Nothing saved yet.'}</p></div></div>`;
 }
 
 function vResults(){
   const cl=classes();if(!cl.length)return emptyState();if(!st.rterm)st.rterm=set_().term;
   if(st.rcls&&!S.classes[st.rcls])st.rcls='';
-  const subs=subjects(),term=st.rterm;const {rows}=results(term,st.rcls);const stats=subs.map(s=>({s,...subjectStats(rows,s)}));
+  const subs=subjects(st.rcls),term=st.rterm;const {rows}=results(term,st.rcls);const stats=subs.map(s=>({s,...subjectStats(rows,s)})).filter(x=>x.n||st.rcls);
   const means=rows.filter(r=>r.mean!=null);const overall=means.length?means.reduce((a,r)=>a+r.mean,0)/means.length:null;
-  const best=stats.filter(x=>x.mean!=null).sort((a,b)=>b.mean-a.mean);const weak=means.filter(r=>r.mean<50).length;
+  const best=stats.filter(x=>x.mean!=null).sort((a,b)=>b.mean-a.mean);const weak=means.filter(r=>['AE','BE'].includes(mainL(r.lv0))).length;
   const cm=cl.filter(c=>!st.rcls||c.id===st.rcls);
-  return `<h2>Results &amp; analysis</h2><p class="lede">${esc(term)} results built from every teacher's mark sheets. Positions are by mean mark within each class.</p>
-  <div class="bar"><label>Term<select id="rTerm">${termOpts(term)}</select></label><label>Class<select id="rCls">${classOpts(st.rcls,true)}</select></label><button class="btn pri" data-act="dlBroad">Download results</button><button class="btn" data-act="dlSubj">Download subject analysis</button><a class="btn" href="#reports" style="text-decoration:none;display:inline-flex;align-items:center">Report cards</a></div>
-  <div class="figs" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr));margin-bottom:16px"><div class="fig"><b>${r1(overall)}</b><span>mean mark</span></div><div class="fig"><b>${esc(best[0]?.s||'–')}</b><span>strongest subject${best[0]?' ('+r1(best[0].mean)+')':''}</span></div><div class="fig"><b>${esc(best.length>1?best[best.length-1].s:'–')}</b><span>weakest subject${best.length>1?' ('+r1(best[best.length-1].mean)+')':''}</span></div><div class="fig"><b>${weak}</b><span>students with a mean below 50</span></div></div>
-  <div class="grid2"><div class="panel" style="margin-top:0"><h3>Grades by subject</h3><div class="rows">${stats.map(x=>`<div class="subrow"><span>${esc(x.s)}</span><div class="stackbar" title="A ${x.d.A}, B ${x.d.B}, C ${x.d.C}, D ${x.d.D}, E ${x.d.E}">${x.n?['A','B','C','D','E'].map(L=>`<i class="g${L}" style="width:${x.d[L]/x.n*100}%"></i>`).join(''):''}</div><span class="v">${r1(x.mean)}</span></div>`).join('')}</div><div class="legend">${['A','B','C','D','E'].map(L=>`<span><i class="g${L}"></i>${L}</span>`).join('')}<span>Right: subject mean</span></div></div>
-  <div class="panel" style="margin-top:0"><h3>Mark sheets received</h3><div class="scroll"><table class="cm"><thead><tr><th>Class</th>${subs.map(s=>`<th>${esc(s.slice(0,4))}</th>`).join('')}</tr></thead><tbody>${cm.map(c=>{const t=studentsIn(c.id).length;return `<tr><td>${esc(c.name)}</td>${subs.map(s=>{const sh=sheetFor(c.id,s,term)?.sheet;const n=studentsIn(c.id).filter(x=>scoreOf(sh,x.id)!=null).length;const tf=teacherFor(c.id,s);return `<td class="${n&&n>=t?'ok':n?'part':'none'}" title="${esc(s)}: ${n} of ${t}${tf?' · '+esc(tf.name):''}">${n>=t&&t?'✓':n?n+'/'+t:'–'}</td>`}).join('')}</tr>`}).join('')}</tbody></table></div><p class="note">✓ complete · 3/8 partly entered · – not started. Hover for the teacher.</p></div></div>
-  <h3 style="margin-top:24px">Broadsheet</h3><div class="tw"><table class="t"><thead><tr><th class="r">Pos.</th><th>Student</th>${st.rcls?'':'<th>Class</th>'}${subs.map(s=>`<th class="r" title="${esc(s)}">${esc(s.slice(0,4))}</th>`).join('')}<th class="r">Total</th><th class="r">Mean</th><th class="r">Grade</th></tr></thead><tbody>${rows.map(r=>`<tr class="click" data-stu="${esc(r.s.id)}"><td class="r pos">${r.pos?r.pos+'<span class="note">/'+r.of+'</span>':'–'}</td><td style="white-space:nowrap">${esc(sname(r.s))}</td>${st.rcls?'':`<td style="white-space:nowrap">${esc(S.classes[r.s.classId]?.name||'–')}</td>`}${subs.map(s=>`<td class="r">${r.sc[s]??'<span class="note">–</span>'}</td>`).join('')}<td class="r">${r.n?r.tot:'–'}</td><td class="r"><b>${r1(r.mean)}</b></td><td class="r"><b>${letter(r.mean)}</b></td></tr>`).join('')||`<tr><td colspan="${subs.length+6}" class="empty">No students.</td></tr>`}</tbody></table></div>`;
+  return `<h2>Results &amp; analysis</h2><p class="lede">${esc(term)} results from every teacher's mark sheets, graded on the CBE scale for each class. Positions are for your analysis and are left off report cards unless you switch them on.</p>
+  <div class="bar"><label>Term<select id="rTerm">${termOpts(term)}</select></label><label>Class<select id="rCls">${classOpts(st.rcls,true)}</select></label><button class="btn pri" data-act="dlBroad">Download results</button><button class="btn" data-act="dlSubj">Download learning area analysis</button><a class="btn" href="#reports" style="text-decoration:none;display:inline-flex;align-items:center">Report cards</a></div>
+  <div class="figs" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr));margin-bottom:16px"><div class="fig"><b>${r1(overall)}</b><span>mean score</span></div><div class="fig"><b>${esc(best[0]?abbr(best[0].s):'–')}</b><span>strongest: ${esc(best[0]?.s||'–')}${best[0]?' ('+r1(best[0].mean)+')':''}</span></div><div class="fig"><b>${esc(best.length>1?abbr(best[best.length-1].s):'–')}</b><span>weakest: ${esc(best.length>1?best[best.length-1].s:'–')}${best.length>1?' ('+r1(best[best.length-1].mean)+')':''}</span></div><div class="fig"><b>${weak}</b><span>learners approaching or below expectations overall</span></div></div>
+  <div class="grid2"><div class="panel" style="margin-top:0"><h3>Performance levels by learning area</h3><div class="rows">${stats.map(x=>`<div class="subrow"><span title="${esc(x.s)}">${esc(x.s)}</span><div class="stackbar" title="EE ${x.d.EE}, ME ${x.d.ME}, AE ${x.d.AE}, BE ${x.d.BE}">${x.n?LVS.map(L=>`<i class="g${L}" style="width:${x.d[L]/x.n*100}%"></i>`).join(''):''}</div><span class="v">${r1(x.mean)}</span></div>`).join('')}</div><div class="legend">${LVS.map(L=>`<span><i class="g${L}"></i>${L} ${esc(LV[L].split(' ')[0].toLowerCase())}</span>`).join('')}<span>Right: mean score</span></div></div>
+  <div class="panel" style="margin-top:0"><h3>Mark sheets received</h3>${cm.map(c=>{const t=studentsIn(c.id).length;const cs=subjectsFor(c.id);return `<p style="margin:10px 0 4px;font-weight:700">${esc(c.name)} <span class="note">${isJunior(c.id)?'Junior School':'Primary'}</span></p><div class="chips">${cs.map(s=>{const sh=sheetFor(c.id,s,term)?.sheet;const n=studentsIn(c.id).filter(x=>scoreOf(sh,x.id)!=null).length;const tf=teacherFor(c.id,s);return `<span class="chip ${n&&n>=t?'ok':n?'part':'none'}" title="${esc(s)}: ${n} of ${t}${tf?' · '+esc(tf.name):' · no teacher assigned'}">${esc(abbr(s))} ${n>=t&&t?'✓':n?n+'/'+t:'–'}</span>`}).join('')}</div>`}).join('')}<p class="note">✓ complete · 3/8 partly entered · – not started. Hover or tap for the learning area and teacher.</p></div></div>
+  <h3 style="margin-top:24px">Broadsheet</h3><div class="tw"><table class="t"><thead><tr><th class="r">Pos.</th><th>Learner</th>${st.rcls?'':'<th>Class</th>'}${subs.map(s=>`<th class="r" title="${esc(s)}">${esc(abbr(s))}</th>`).join('')}<th class="r">Points</th><th class="r">Mean</th><th class="r">Level</th></tr></thead><tbody>${rows.map(r=>`<tr class="click" data-stu="${esc(r.s.id)}"><td class="r pos">${r.pos?r.pos+'<span class="note">/'+r.of+'</span>':'–'}</td><td style="white-space:nowrap">${esc(sname(r.s))}</td>${st.rcls?'':`<td style="white-space:nowrap">${esc(S.classes[r.s.classId]?.name||'–')}</td>`}${subs.map(s=>`<td class="r" style="white-space:nowrap">${r.sc[s]!=null?r.sc[s]+' <span class="lv '+mainL(r.lv[s])+'">'+r.lv[s].c+'</span>':'<span class="note">–</span>'}</td>`).join('')}<td class="r">${r.n?r.pts+'<span class="note">/'+r.ptsMax+'</span>':'–'}</td><td class="r"><b>${r1(r.mean)}</b></td><td class="r"><b class="lv ${mainL(r.lv0)}">${r.lv0?r.lv0.c:'–'}</b></td></tr>`).join('')||`<tr><td colspan="${subs.length+6}" class="empty">No learners.</td></tr>`}</tbody></table></div>`;
 }
 
 function vFees(){
@@ -371,24 +386,24 @@ const libs={};
 function loadLib(url,get){return libs[url]||(libs[url]=new Promise((res,rej)=>{const s=document.createElement('script');s.src=url;s.onload=()=>res(get());s.onerror=()=>{delete libs[url];rej(new Error('offline'))};document.head.appendChild(s)}))}
 const getPdf=()=>loadLib('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',()=>window.jspdf.jsPDF);
 const getZip=()=>loadLib('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js',()=>window.JSZip);
-const SUBREM={A:'Excellent',B:'Very good',C:'Good',D:'Fair',E:'Needs improvement'};
-const TREM={A:'An excellent term. Keep up the hard work.',B:'Very good work this term. Aim even higher next term.',C:'Good progress. More effort will bring better results.',D:'Fair work. Needs more effort and regular revision.',E:'Needs much more effort, with support at home and in school.'};
-const HREM={A:'Excellent results. Well done.',B:'Very good. Keep it up.',C:'Good. Work harder next term.',D:'Fair. You can do better with more effort.',E:'You must improve. Let us work on it together.'};
+const TREM={EE:'An excellent term. Keep up the hard work and curiosity.',ME:'Good work this term. Keep building on these skills.',AE:'Making progress. More practice will help reach expectations.',BE:'Needs more support and practice, at home and in school.'};
+const HREM={EE:'Excellent. Well done.',ME:'Good. Keep it up.',AE:'Can do better with more effort.',BE:'Let us work together to improve.'};
 const remKey=(term,sid)=>(term+'_'+sid).replace(/[^A-Za-z0-9_-]/g,'-');
 const fmtD=s=>s?parseYmd(s).toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'}):'';
 function rep(sid,term){
   const s=S.students[sid];const c=S.classes[s.classId];const {rows}=results(term,s.classId);const r=rows.find(x=>x.s.id===sid);const set=set_();
-  const lines=subjects().map(sub=>{const v=r.sc[sub];return {sub,v,g:letter(v),cm:subjectStats(rows,sub).mean,t:teacherFor(s.classId,sub)?.name||'',rem:v==null?'':SUBREM[letter(v)]}});
-  let p=0,l=0,a=0;for(const x of Object.values(S.attendance)){if(set.termStart&&x.date<set.termStart||set.termEnd&&x.date>set.termEnd)continue;const m=(x.marks||{})[sid];if(m==='P')p++;else if(m==='L')l++;else if(m==='A')a++}
-  const g=letter(r.mean),rm=S.remarks[remKey(term,sid)]||{};
-  return {s,c,ct:S.teachers[c?.teacherId]?.name||'',term,set,lines,tot:r.tot,n:r.n,mean:r.mean,g,pos:r.pos,of:r.of,att:{p,l,a,t:p+l+a},tRem:rm.teacher??(g?TREM[g]:''),hRem:rm.head??(g?HREM[g]:''),year:(set.termEnd||TODAY).slice(0,4)};
+  const lines=subjectsFor(s.classId).map(sub=>{const v=r.sc[sub],l=r.lv[sub];return {sub,v,l:l?l.c:'',p:l?l.p:'',cm:subjectStats(rows,sub).mean,t:teacherFor(s.classId,sub)?.name||'',rem:l?LV[mainL(l)]:''}});
+  let p=0,lt=0,a=0;for(const x of Object.values(S.attendance)){if(set.termStart&&x.date<set.termStart||set.termEnd&&x.date>set.termEnd)continue;const m=(x.marks||{})[sid];if(m==='P')p++;else if(m==='L')lt++;else if(m==='A')a++}
+  const g=mainL(r.lv0),rm=S.remarks[remKey(term,sid)]||{};
+  return {s,c,ct:S.teachers[c?.teacherId]?.name||'',term,set,lines,n:r.n,pts:r.pts,ptsMax:r.ptsMax,mean:r.mean,lv:r.lv0?r.lv0.c:'',lvName:g?LV[g]:'',pos:set.posOnReport==='yes'?r.pos:null,of:r.of,showPos:set.posOnReport==='yes',stage:isJunior(s.classId)?'Junior School':'Primary',bands:bandText(s.classId),att:{p,l:lt,a,t:p+lt+a},tRem:rm.teacher??(g?TREM[g]:''),hRem:rm.head??(g?HREM[g]:''),year:(set.termEnd||TODAY).slice(0,4)};
 }
 function cardHtml(d){
-  return `<article class="rc"><header><div><b>${esc(d.set.name)}</b>${d.set.address?`<span>${esc(d.set.address)}</span>`:''}</div><div class="rt"><b>Report card</b><span>${esc(d.term)} ${esc(d.year)}</span></div></header>
-  <dl class="rcinfo"><dt>Name</dt><dd><b>${esc(sname(d.s))}</b></dd><dt>Admission no.</dt><dd>${esc(d.s.adm)}</dd><dt>Class</dt><dd>${esc(d.c?.name||'–')}</dd><dt>Class teacher</dt><dd>${esc(d.ct||'–')}</dd></dl>
-  <div class="scroll"><table class="rct"><thead><tr><th>Subject</th><th class="r">Mark</th><th class="r">Grade</th><th class="r">Class mean</th><th>Remark</th></tr></thead><tbody>${d.lines.map(x=>`<tr><td>${esc(x.sub)}</td><td class="r">${x.v??'–'}</td><td class="r"><b>${x.g||'–'}</b></td><td class="r">${r1(x.cm)}</td><td>${esc(x.rem)}</td></tr>`).join('')}</tbody></table></div>
-  <div class="rcsum"><div><b>${d.n?d.tot:'–'}</b><span>total of ${d.n*100}</span></div><div><b>${r1(d.mean)}</b><span>mean mark</span></div><div><b>${d.g||'–'}</b><span>grade</span></div><div><b>${d.pos?d.pos+' / '+d.of:'–'}</b><span>position in class</span></div></div>
-  <p class="note" style="margin:8px 0 0">Attendance: ${d.att.t?`present ${d.att.p}, late ${d.att.l}, absent ${d.att.a} of ${d.att.t} days recorded`:'no register days recorded'}. Grades: A 80–100, B 70–79, C 60–69, D 50–59, E below 50.</p>
+  const sum=[[d.n?d.pts+' / '+d.ptsMax:'–','total points'],[r1(d.mean),'mean score'],[d.lv||'–',d.lvName||'overall level']];if(d.showPos)sum.push([d.pos?d.pos+' / '+d.of:'–','position in class']);
+  return `<article class="rc"><header><div><b>${esc(d.set.name)}</b>${d.set.address?`<span>${esc(d.set.address)}</span>`:''}</div><div class="rt"><b>Learner's report</b><span>${esc(d.term)} ${esc(d.year)}</span></div></header>
+  <dl class="rcinfo"><dt>Name</dt><dd><b>${esc(sname(d.s))}</b></dd><dt>Assessment no.</dt><dd>${esc(d.s.adm)}</dd><dt>Class</dt><dd>${esc(d.c?.name||'–')} <span class="note">${d.stage}</span></dd><dt>Class teacher</dt><dd>${esc(d.ct||'–')}</dd></dl>
+  <div class="scroll"><table class="rct"><thead><tr><th>Learning area</th><th class="r">Score</th><th class="r">Level</th><th class="r">Points</th><th class="r">Class mean</th><th>Comment</th></tr></thead><tbody>${d.lines.map(x=>`<tr><td>${esc(x.sub)}</td><td class="r">${x.v??'–'}</td><td class="r"><b>${x.l||'–'}</b></td><td class="r">${x.p}</td><td class="r">${r1(x.cm)}</td><td>${esc(x.rem)}</td></tr>`).join('')}</tbody></table></div>
+  <div class="rcsum" style="grid-template-columns:repeat(${sum.length},minmax(0,1fr))">${sum.map(([v,k])=>`<div><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('')}</div>
+  <p class="note" style="margin:8px 0 0">Attendance: ${d.att.t?`present ${d.att.p}, late ${d.att.l}, absent ${d.att.a} of ${d.att.t} days recorded`:'no register days recorded'}. ${d.stage} scale: ${esc(d.bands)}.</p>
   <div class="rcrem"><span>Class teacher's remark</span><p>${esc(d.tRem)||'&nbsp;'}</p><span>Head teacher's remark${d.set.head?' ('+esc(d.set.head)+')':''}</span><p>${esc(d.hRem)||'&nbsp;'}</p></div>
   ${d.set.termEnd||d.set.nextTerm?`<p class="note" style="margin:8px 0 0">${d.set.termEnd?'Term closed '+esc(fmtD(d.set.termEnd))+'. ':''}${d.set.nextTerm?'Next term begins '+esc(fmtD(d.set.nextTerm))+'.':''}</p>`:''}</article>`;
 }
@@ -397,18 +412,18 @@ function drawCard(doc,d){
   const T=(s,x,yy,o={})=>{doc.setFont('helvetica',o.b?'bold':'normal');doc.setFontSize(o.sz||10);doc.setTextColor(...(o.c||navy));doc.text(String(s??''),x,yy,o.a?{align:o.a}:undefined)};
   doc.setFillColor(...navy);doc.rect(0,0,W,32,'F');
   T(d.set.name,M,14,{b:1,sz:18,c:[255,255,255]});if(d.set.address)T(d.set.address,M,22,{sz:9.5,c:[201,210,238]});
-  T('Report card',W-M,14,{b:1,sz:13,c:[255,255,255],a:'right'});T(d.term+' '+d.year,W-M,22,{sz:10,c:[201,210,238],a:'right'});
+  T("Learner's report",W-M,14,{b:1,sz:13,c:[255,255,255],a:'right'});T(d.term+' '+d.year,W-M,22,{sz:10,c:[201,210,238],a:'right'});
   doc.setFillColor(210,59,63);doc.rect(0,32,W,1.2,'F');
-  y=44;const info=[['Name',sname(d.s)],['Admission no.',d.s.adm],['Class',d.c?.name||'–'],['Class teacher',d.ct||'–']];
-  info.forEach(([k,v],i)=>{const x=i%2?110:M,yy=y+Math.floor(i/2)*8;T(k,x,yy,{sz:9,c:mute});T(v,x+28,yy,{b:i===0,sz:10.5})});
-  y=66;const cols=[[M+2,'Subject','left'],[90,'Mark','right'],[106,'Grade','right'],[132,'Class mean','right'],[140,'Remark','left']];
+  y=44;const info=[['Name',sname(d.s)],['Assessment no.',d.s.adm],['Class',(d.c?.name||'–')+' ('+d.stage+')'],['Class teacher',d.ct||'–']];
+  info.forEach(([k,v],i)=>{const x=i%2?110:M,yy=y+Math.floor(i/2)*8;T(k,x,yy,{sz:9,c:mute});T(v,x+29,yy,{b:i===0,sz:10.5})});
+  y=66;const cols=[[M+2,'Learning area','left'],[88,'Score','right'],[104,'Level','right'],[120,'Points','right'],[143,'Class mean','right'],[149,'Comment','left']];
   doc.setFillColor(238,243,253);doc.rect(M,y-5.5,W-2*M,8,'F');cols.forEach(([x,h,a])=>T(h,x,y,{b:1,sz:9,c:mute,a}));
   doc.setDrawColor(...blue);doc.setLineWidth(.5);doc.line(M,y+2.5,W-M,y+2.5);y+=9;
   doc.setLineWidth(.2);doc.setDrawColor(...rule);
-  d.lines.forEach(x=>{T(x.sub,M+2,y,{sz:10});T(x.v??'–',90,y,{sz:10,a:'right'});T(x.g||'–',106,y,{b:1,sz:10,a:'right'});T(r1(x.cm),132,y,{sz:10,a:'right',c:mute});T(x.rem,140,y,{sz:9.5});doc.line(M,y+3,W-M,y+3);y+=8.5});
-  y+=4;const bw=(W-2*M-9)/4;[[d.n?d.tot:'–','Total of '+d.n*100],[r1(d.mean),'Mean mark'],[d.g||'–','Grade'],[d.pos?d.pos+' / '+d.of:'–','Position in class']].forEach(([v,k],i)=>{const x=M+i*(bw+3);doc.setDrawColor(...rule);doc.setLineWidth(.4);doc.roundedRect(x,y,bw,18,2,2,'S');T(v,x+4,y+9,{b:1,sz:15});T(k,x+4,y+14.5,{sz:8.5,c:mute})});
+  const rh=d.lines.length>8?7.2:8.5;d.lines.forEach(x=>{T(x.sub,M+2,y,{sz:9.5});T(x.v??'–',88,y,{sz:10,a:'right'});T(x.l||'–',104,y,{b:1,sz:10,a:'right'});T(x.p,120,y,{sz:10,a:'right'});T(r1(x.cm),143,y,{sz:10,a:'right',c:mute});T(x.rem,149,y,{sz:8.5});doc.line(M,y+2.6,W-M,y+2.6);y+=rh});
+  y+=3;const sm=[[d.n?d.pts+' / '+d.ptsMax:'–','Total points'],[r1(d.mean),'Mean score'],[d.lv||'–',d.lvName||'Overall level']];if(d.showPos)sm.push([d.pos?d.pos+' / '+d.of:'–','Position in class']);const bw=(W-2*M-3*(sm.length-1))/sm.length;sm.forEach(([v,k],i)=>{const x=M+i*(bw+3);doc.setDrawColor(...rule);doc.setLineWidth(.4);doc.roundedRect(x,y,bw,18,2,2,'S');T(v,x+4,y+9,{b:1,sz:15});T(k,x+4,y+14.5,{sz:8.5,c:mute})});
   y+=25;T('Attendance: '+(d.att.t?`present ${d.att.p}, late ${d.att.l}, absent ${d.att.a} of ${d.att.t} days recorded`:'no register days recorded'),M,y,{sz:9.5});
-  y+=6;T('Grades: A 80–100 · B 70–79 · C 60–69 · D 50–59 · E below 50',M,y,{sz:8.5,c:mute});
+  y+=6;T(d.stage+' scale: '+d.bands,M,y,{sz:8.5,c:mute});
   const box=(label,text,yy)=>{T(label,M,yy,{b:1,sz:9.5});doc.setDrawColor(...rule);doc.setLineWidth(.4);doc.roundedRect(M,yy+2.5,W-2*M,22,2,2,'S');doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(...navy);doc.text(doc.splitTextToSize(text||'',W-2*M-8).slice(0,3),M+4,yy+9);doc.setDrawColor(...mute);doc.setLineWidth(.2);doc.line(W-M-60,yy+20.5,W-M-4,yy+20.5);T('Signature',W-M-60,yy+23.5,{sz:7.5,c:mute})};
   y+=10;box("Class teacher's remark",d.tRem,y);y+=32;box("Head teacher's remark"+(d.set.head?' ('+d.set.head+')':''),d.hRem,y);
   y+=34;if(d.set.termEnd)T('Term closed: '+fmtD(d.set.termEnd),M,y,{sz:10});if(d.set.nextTerm)T('Next term begins: '+fmtD(d.set.nextTerm),110,y,{b:1,sz:10});
@@ -430,8 +445,8 @@ async function rcZip(){const ids=studentsIn(st.rccls).map(s=>s.id);if(!ids.lengt
 function vReports(){
   const cl=classes();if(!cl.length)return emptyState();if(!st.rcterm)st.rcterm=set_().term;if(!st.rccls||!S.classes[st.rccls])st.rccls=cl[0].id;
   const ss=studentsIn(st.rccls);getPdf().catch(()=>{});
-  const {rows}=results(st.rcterm,st.rccls);if(!ss.some(s=>s.id===st.rcsid))st.rcsid=rows[0]?.s.id||'';const d=st.rcsid?rep(st.rcsid,st.rcterm):null;const i=rows.findIndex(r=>r.s.id===st.rcsid);
-  return `<h2>Report cards</h2><p class="lede">One page per student, ready to print or send to parents. Remarks start from a suggestion based on the student's mean; edit any of them below the card.</p>
+  const {rows}=results(st.rcterm,st.rccls);if(!st.rcpick||!ss.some(s=>s.id===st.rcsid))st.rcsid=rows[0]?.s.id||'';const d=st.rcsid?rep(st.rcsid,st.rcterm):null;const i=rows.findIndex(r=>r.s.id===st.rcsid);
+  return `<h2>Report cards</h2><p class="lede">One page per learner, ready to print or send to parents. Remarks start from a suggestion based on the learner's overall level; edit any of them below the card.</p>
   <div class="bar"><label>Term<select id="rcTerm">${termOpts(st.rcterm)}</select></label><label>Class<select id="rcCls">${classOpts(st.rccls)}</select></label><button class="btn pri" data-act="rcClass">Whole class, one PDF</button><button class="btn" data-act="rcZip">Separate PDFs (ZIP)</button><button class="btn ghost" data-act="settings">Report settings</button></div>
   ${ss.length?`<div class="rcgrid"><div class="tw rclist"><table class="t"><thead><tr><th class="r">Pos.</th><th>Student</th><th class="r">Mean</th></tr></thead><tbody>${rows.map(r=>`<tr class="click${r.s.id===st.rcsid?' sel':''}" data-rstu="${esc(r.s.id)}"><td class="r pos">${r.pos??'–'}</td><td>${esc(sname(r.s))}</td><td class="r">${r1(r.mean)}</td></tr>`).join('')}</tbody></table></div>
   <div>${cardHtml(d)}<div class="bar" style="margin-top:12px"><button class="btn" data-act="rcPrev"${i<=0?' disabled':''}>Previous</button><button class="btn" data-act="rcNext"${i>=ss.length-1?' disabled':''}>Next</button><button class="btn pri" data-act="rcOne">Download this report (PDF)</button></div>
@@ -454,24 +469,24 @@ function editStudent(s={}){
   save.del=()=>{const old=del('students',s.id);toast('Student deleted','Undo',()=>put('students',old))};
   openForm(s.id?'Edit student':'Add student',[{k:'first',label:'First name',req:1},{k:'last',label:'Last name',req:1},{k:'adm',label:'Admission no.',req:1},{k:'classId',label:'Class',options:clsOpt(),req:1},{k:'gender',label:'Gender',options:[['F','Female'],['M','Male'],['X','Other']]},{k:'dob',label:'Date of birth',type:'date'},{k:'guardian',label:'Guardian'},{k:'phone',label:'Guardian phone',type:'tel'},{k:'fee',label:'Term fee ('+set_().currency+')',type:'number',min:0}],{classId:st.fcls||classes()[0].id,adm:'ADM'+(1000+Object.keys(S.students).length+1),...s},save);
 }
-function editClass(c={}){const save=o=>{delete o.asg;put('classes',{...c,...o,id:c.id||uid('c')})};save.del=()=>{if(studentsIn(c.id).length){toast('Move its students to another class first');return}const old=del('classes',c.id);toast('Class deleted','Undo',()=>put('classes',old))};openForm(c.id?'Edit class':'Add class',[{k:'name',label:'Class name',req:1},{k:'room',label:'Room'},{k:'teacherId',label:'Class teacher',options:tchOpt(),full:1}],c,save)}
+function editClass(c={}){const save=o=>{delete o.asg;put('classes',{...c,...o,id:c.id||uid('c')})};save.del=()=>{if(studentsIn(c.id).length){toast('Move its students to another class first');return}const old=del('classes',c.id);toast('Class deleted','Undo',()=>put('classes',old))};openForm(c.id?'Edit class':'Add class',[{k:'name',label:'Class name',req:1},{k:'room',label:'Room'},{k:'level',label:'Stage (sets the grading scale)',options:[['','Automatic: Grades 7–9 are Junior School'],['primary','Primary, Grades 1–6 (EE, ME, AE, BE)'],['junior','Junior School, Grades 7–9 (EE1 to BE2)']],full:1},{k:'teacherId',label:'Class teacher',options:tchOpt(),full:1}],c,save)}
 function editTeacher(t={}){
-  const a=new Set(asg(t));const cl=classes(),subs=subjects();
-  const extra=cl.length?`<div class="chk" role="group" aria-label="Mark sheets this teacher fills in">${cl.map(c=>`<div class="h">${esc(c.name)}</div>${subs.map(s=>{const v=c.id+'|'+s;const other=teacherFor(c.id,s);return `<label><input type="checkbox" name="asg" value="${esc(v)}"${a.has(v)?' checked':''}>${esc(s)}${other&&other.id!==t.id?` <span class="note">(${esc(other.name.split(' ')[0])})</span>`:''}</label>`}).join('')}`).join('')}</div><p class="note">Tick the class subjects this teacher enters marks for.</p>`:'<p class="note">Add classes to assign subjects.</p>';
+  const a=new Set(asg(t));const cl=classes();
+  const extra=cl.length?`<div class="chk" role="group" aria-label="Mark sheets this teacher fills in">${cl.map(c=>`<div class="h">${esc(c.name)}</div>${subjectsFor(c.id).map(s=>{const v=c.id+'|'+s;const other=teacherFor(c.id,s);return `<label><input type="checkbox" name="asg" value="${esc(v)}"${a.has(v)?' checked':''}>${esc(s)}${other&&other.id!==t.id?` <span class="note">(${esc(other.name.split(' ')[0])})</span>`:''}</label>`}).join('')}`).join('')}</div><p class="note">Tick the learning areas this teacher enters scores for in each class.</p>`:'<p class="note">Add classes to assign subjects.</p>';
   const save=o=>{const assignments=o.asg;delete o.asg;const id=t.id||uid('t');
     Object.values(S.teachers).forEach(x=>{if(x.id!==id&&asg(x).some(v=>assignments.includes(v)))put('teachers',{...x,assignments:asg(x).filter(v=>!assignments.includes(v))})});
     put('teachers',{...t,...o,assignments,id});toast(t.id?'Teacher updated':'Teacher added')};
   save.del=()=>{const old=del('teachers',t.id);toast('Teacher deleted','Undo',()=>put('teachers',old))};
-  openForm(t.id?'Edit teacher':'Add teacher',[{k:'name',label:'Full name',req:1},{k:'subject',label:'Main subject'},{k:'phone',label:'Phone',type:'tel'},{k:'email',label:'Email',type:'email'}],t,save,extra+(t.uid?'<p class="note"><button type="button" class="btn ghost" data-unlink="'+esc(t.id)+'">Remove this teacher\'s login</button></p>':''));
+  openForm(t.id?'Edit teacher':'Add teacher',[{k:'name',label:'Full name',req:1},{k:'subject',label:'Main learning area'},{k:'phone',label:'Phone',type:'tel'},{k:'email',label:'Email',type:'email'}],t,save,extra+(t.uid?'<p class="note"><button type="button" class="btn ghost" data-unlink="'+esc(t.id)+'">Remove this teacher\'s login</button></p>':''));
 }
 function addPayment(sid){const ss=studentsIn('');if(!ss.length){toast('Add a student first');return}const s=S.students[sid];openForm('Record a payment',[{k:'studentId',label:'Student',options:ss.map(x=>[x.id,sname(x)+' ('+x.adm+')']),full:1,req:1},{k:'amount',label:'Amount ('+set_().currency+')',type:'number',min:1,req:1},{k:'date',label:'Date',type:'date',req:1},{k:'method',label:'Method',options:[['Cash','Cash'],['Bank','Bank'],['Mobile money','Mobile money'],['Cheque','Cheque']]},{k:'ref',label:'Receipt no.'}],{studentId:sid||'',date:TODAY,amount:s?Math.max(0,(+s.fee||0)-paid(s.id))||'':'',ref:'RC'+(5000+Object.keys(S.payments).length+1)},o=>{delete o.asg;put('payments',{...o,amount:+o.amount,id:uid('p')});toast('Payment recorded')})}
-function editSettings(){const s=set_();openForm('School settings',[{k:'name',label:'School name',req:1,full:1},{k:'term',label:'Current term',req:1},{k:'currency',label:'Currency',req:1},{k:'subjects',label:'Subjects, separated by commas',full:1},{k:'address',label:'Address or motto (on report cards)',full:1},{k:'head',label:"Head teacher's name"},{k:'termStart',label:'Term opened',type:'date'},{k:'termEnd',label:'Term closes',type:'date'},{k:'nextTerm',label:'Next term begins',type:'date'}],s,o=>{delete o.asg;put('settings',{...o,id:'school'})})}
+function editSettings(){const s=set_();openForm('School settings',[{k:'name',label:'School name',req:1,full:1},{k:'term',label:'Current term',req:1},{k:'currency',label:'Currency',req:1},{k:'subjects',label:'Learning areas, Primary (Grades 1–6), separated by commas',full:1},{k:'subjectsJ',label:'Learning areas, Junior School (Grades 7–9)',full:1},{k:'bandsP',label:'Primary: lowest score for EE, ME, AE'},{k:'bandsJ',label:'Junior: lowest score for EE1 … BE1'},{k:'posOnReport',label:'Class position on report cards',options:[['no','Leave off (CBE practice)'],['yes','Show']]},{k:'address',label:'Address or motto (on report cards)',full:1},{k:'head',label:"Head teacher's name"},{k:'termStart',label:'Term opened',type:'date'},{k:'termEnd',label:'Term closes',type:'date'},{k:'nextTerm',label:'Next term begins',type:'date'}],s,o=>{delete o.asg;put('settings',{...o,id:'school'})})}
 function profile(sid){
   const s=S.students[sid];if(!s)return;const term=set_().term;const b=(+s.fee||0)-paid(sid);const r=attRate(new Set([sid]),schoolDays(TODAY,20));
   const res=results(term,s.classId).rows.find(x=>x.s.id===sid);const pays=Object.values(S.payments).filter(p=>p.studentId===sid);
   onSave=null;
   form.innerHTML=`<h3>${esc(sname(s))}</h3><dl class="dl"><dt>Admission no.</dt><dd>${esc(s.adm)}</dd><dt>Class</dt><dd>${esc(S.classes[s.classId]?.name||'–')}</dd><dt>Date of birth</dt><dd>${esc(s.dob||'–')}</dd><dt>Guardian</dt><dd>${esc(s.guardian||'–')} · <span style="white-space:nowrap">${esc(s.phone||'')}</span></dd><dt>Attendance</dt><dd>${pct(r)} over the last 20 school days</dd><dt>Fees</dt><dd>${esc(money(paid(sid)))} paid of ${esc(money(+s.fee||0))}${b>0?` · <span class="tag owe">${esc(money(b))} owed</span>`:''}</dd></dl>
-  <h3>${esc(term)} results${res?.pos?` · position ${res.pos} of ${res.of}`:''}</h3><div class="rows">${subjects().map(sub=>{const v=res?.sc[sub];return `<div class="rowm"><span>${esc(sub)}</span><div class="meter"><i style="width:${v||0}%"></i></div><span class="v">${v==null?'–':v+' '+letter(v)}</span></div>`}).join('')}</div>${res?.mean!=null?`<p class="note">Mean ${r1(res.mean)} (${letter(res.mean)}) over ${res.n} subjects.</p>`:''}
+  <h3>${esc(term)} results${res?.pos?` · position ${res.pos} of ${res.of}`:''}</h3><div class="rows">${subjectsFor(s.classId).map(sub=>{const v=res?.sc[sub];return `<div class="rowm"><span>${esc(sub)}</span><div class="meter"><i style="width:${v||0}%"></i></div><span class="v">${v==null?'–':v+' '+res.lv[sub].c}</span></div>`}).join('')}</div>${res?.mean!=null?`<p class="note">Mean score ${r1(res.mean)}, overall ${res.lv0.c}, ${res.pts} of ${res.ptsMax} points, over ${res.n} learning areas.</p>`:''}
   ${pays.length?`<p class="note">Payments: ${pays.map(p=>esc(p.date)+' '+esc(money(+p.amount||0))).join(' · ')}</p>`:''}
   <div class="acts"><button type="button" class="btn" data-pay="${esc(sid)}">Add payment</button><button type="button" class="btn" data-edit="${esc(sid)}">Edit</button><button type="button" class="btn pri" data-act="dlgClose">Close</button></div>`;
   if(!dlg.open)dlg.showModal();
@@ -481,16 +496,16 @@ function profile(sid){
 const csvOf=rows=>'﻿'+rows.map(r=>r.map(v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\r\n');
 const download=(name,rows)=>saveFile(name,new Blob([csvOf(rows)],{type:'text/csv'}));
 const fileTag=s=>String(s).replace(/[^A-Za-z0-9]+/g,'-');
-function dlBroad(){const subs=subjects(),term=st.rterm||set_().term;const {rows}=results(term,st.rcls);
-  download('results-'+fileTag(term)+(st.rcls?'-'+fileTag(S.classes[st.rcls].name):'')+'.csv',[['Class','Position','Out of','Adm no','Name','Gender',...subs,'Total','Subjects','Mean','Grade'],...rows.map(r=>[S.classes[r.s.classId]?.name||'',r.pos??'',r.of??'',r.s.adm,sname(r.s),r.s.gender,...subs.map(s=>r.sc[s]??''),r.n?r.tot:'',r.n,r.mean==null?'':r.mean.toFixed(1),letter(r.mean)])])}
-function dlSubj(){const subs=subjects(),term=st.rterm||set_().term;const out=[['Class','Subject','Teacher','Marks entered','Students','Mean','Highest','Lowest','Pass rate % (50+)','A','B','C','D','E']];
-  classes().filter(c=>!st.rcls||c.id===st.rcls).forEach(c=>{const rows=results(term,c.id).rows;subs.forEach(s=>{const x=subjectStats(rows,s);out.push([c.name,s,teacherFor(c.id,s)?.name||'',x.n,rows.length,x.mean==null?'':x.mean.toFixed(1),x.max??'',x.min??'',x.pass==null?'':Math.round(x.pass*100),x.d.A,x.d.B,x.d.C,x.d.D,x.d.E])})});
-  download('subject-analysis-'+fileTag(term)+'.csv',out)}
+function dlBroad(){const term=st.rterm||set_().term,subs=subjects(st.rcls);const {rows}=results(term,st.rcls);
+  download('results-'+fileTag(term)+(st.rcls?'-'+fileTag(S.classes[st.rcls].name):'')+'.csv',[['Class','Stage','Position','Out of','Assessment no','Name','Gender',...subs.flatMap(s=>[s+' score',s+' level']),'Learning areas','Total points','Maximum points','Mean score','Overall level'],...rows.map(r=>[S.classes[r.s.classId]?.name||'',isJunior(r.s.classId)?'Junior School':'Primary',r.pos??'',r.of??'',r.s.adm,sname(r.s),r.s.gender,...subs.flatMap(s=>[r.sc[s]??'',r.lv[s]?.c||'']),r.n,r.n?r.pts:'',r.n?r.ptsMax:'',r.mean==null?'':r.mean.toFixed(1),r.lv0?.c||''])])}
+function dlSubj(){const term=st.rterm||set_().term;const out=[['Class','Stage','Learning area','Teacher','Scores entered','Learners','Mean score','Highest','Lowest','% meeting or exceeding','EE','ME','AE','BE']];
+  classes().filter(c=>!st.rcls||c.id===st.rcls).forEach(c=>{const rows=results(term,c.id).rows;subjectsFor(c.id).forEach(s=>{const x=subjectStats(rows,s);out.push([c.name,isJunior(c.id)?'Junior School':'Primary',s,teacherFor(c.id,s)?.name||'',x.n,rows.length,x.mean==null?'':x.mean.toFixed(1),x.max??'',x.min??'',x.pass==null?'':Math.round(x.pass*100),x.d.EE,x.d.ME,x.d.AE,x.d.BE])})});
+  download('learning-area-analysis-'+fileTag(term)+'.csv',out)}
 function exportStu(){download('students-'+TODAY+'.csv',[['Admission no','First name','Last name','Class','Gender','Date of birth','Guardian','Phone','Fee','Paid','Balance'],...studentsIn('').map(s=>[s.adm,s.first,s.last,S.classes[s.classId]?.name||'',s.gender,s.dob,s.guardian,s.phone,+s.fee||0,paid(s.id),(+s.fee||0)-paid(s.id)])])}
 
 /* ---------- actions ---------- */
 let inked='';
-function rcStep(n){const ss=results(st.rcterm,st.rccls).rows.map(r=>r.s);const i=ss.findIndex(s=>s.id===st.rcsid);const nx=ss[i+n];if(nx){st.rcsid=nx.id;render()}}
+function rcStep(n){const ss=results(st.rcterm,st.rccls).rows.map(r=>r.s);const i=ss.findIndex(s=>s.id===st.rcsid);const nx=ss[i+n];if(nx){st.rcsid=nx.id;st.rcpick=true;render()}}
 function cycle(date,cid,sid){const a=att(date,cid)||{id:date+'_'+cid,date,classId:cid,marks:{}};const nx={undefined:'P',P:'L',L:'A',A:'P'}[(a.marks||{})[sid]];put('attendance',{...a,marks:{...a.marks,[sid]:nx}});inked=`${date}|${cid}|${sid}`}
 let tUndo=null,tTimer=0;
 function toast(msg,act,fn){$('#toastMsg').textContent=msg;const b=$('#toastAct');b.textContent=act||'';b.style.display=act?'':'none';tUndo=fn||null;$('#toast').classList.add('on');clearTimeout(tTimer);tTimer=setTimeout(()=>$('#toast').classList.remove('on'),act?7000:3000)}
@@ -502,7 +517,7 @@ document.addEventListener('click',e=>{
   const d=t.dataset;
   if(d.mark){const [a,b,c]=d.mark.split('|');cycle(a,b,c);return}
   if(d.pair){st.mpair=d.pair;render();return}
-  if(d.rstu){st.rcsid=d.rstu;render();return}
+  if(d.rstu){st.rcsid=d.rstu;st.rcpick=true;render();return}
   if(d.approve){const r=S.access[d.approve];const tc=r&&S.teachers[r.teacherId];if(tc){Object.values(S.teachers).forEach(x=>{if(x.uid===r.id&&x.id!==tc.id)put('teachers',{...x,uid:''})});put('teachers',{...tc,uid:r.id});toast(tc.name+' can now sign in')}del('access',d.approve);return}
   if(d.decline){del('access',d.decline);toast('Request declined');return}
   if(d.unlink){const tc=S.teachers[d.unlink];dlg.close();put('teachers',{...tc,uid:''});toast('Login removed','Undo',()=>put('teachers',tc));return}
@@ -520,8 +535,8 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.id==='ovCls'||t.id==='aCls'){st.cls=t.value;render()}
   else if(t.id==='aDate'&&t.value){st.date=t.value>TODAY?TODAY:t.value;render()}
   else if(t.id==='fcls'){st.fcls=t.value;render()}
-  else if(t.id==='mCls'){st.mpair=t.value+'|'+st.mpair.split('|')[1];render()}else if(t.id==='mSub'){st.mpair=st.mpair.split('|')[0]+'|'+t.value;render()}else if(t.id==='mTerm'){st.mterm=t.value;render()}
-  else if(t.id==='rcTerm'){st.rcterm=t.value;render()}else if(t.id==='rcCls'){st.rccls=t.value;render()}
+  else if(t.id==='mCls'){const a=subjectsFor(t.value),cur=st.mpair.split('|')[1];st.mpair=t.value+'|'+(a.includes(cur)?cur:a[0]||'');render()}else if(t.id==='mSub'){st.mpair=st.mpair.split('|')[0]+'|'+t.value;render()}else if(t.id==='mTerm'){st.mterm=t.value;render()}
+  else if(t.id==='rcTerm'){st.rcterm=t.value;render()}else if(t.id==='rcCls'){st.rccls=t.value;st.rcpick=false;render()}
   else if(t.dataset.rem){const k=remKey(st.rcterm,st.rcsid);const cur={...(S.remarks[k]||{id:k,term:st.rcterm,studentId:st.rcsid})};const v=t.value.trim();if(v)cur[t.dataset.rem]=v;else delete cur[t.dataset.rem];put('remarks',cur)}
   else if(t.id==='rTerm'){st.rterm=t.value;render()}else if(t.id==='rCls'){st.rcls=t.value;render()}
   else if(t.dataset.score){
