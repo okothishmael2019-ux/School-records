@@ -206,7 +206,7 @@ const PRIV=['guardian','phone','fee'];const pickPriv=o=>{const x={};PRIV.forEach
 const S={};COLS.forEach(c=>S[c]={});
 const DEF={name:'School records',currency:'KES',term:'Term 1',year:TODAY.slice(0,4),subjectsL:'English Activities, Kiswahili Activities, Mathematical Activities, Indigenous Language Activities, Environmental Activities, Creative Activities, Religious Education Activities',subjects:'English, Kiswahili, Mathematics, Science & Technology, Agriculture & Nutrition, Social Studies, Creative Arts, Religious Education',subjectsJ:'English, Kiswahili, Mathematics, Integrated Science, Pre-Technical Studies, Social Studies, Agriculture & Nutrition, Creative Arts & Sports, Religious Education',bandsP:'75, 41, 21',bandsJ:'90, 75, 58, 41, 31, 21, 11',posOnReport:'no',address:'',head:'',termStart:'',termEnd:'',nextTerm:'',clockGPSLat:'',clockGPSLng:''};
 const st={view:'',cls:'',date:TODAY,q:'',fcls:'',mpair:'',mterm:'',rterm:'',rcls:'',rcterm:'',rccls:'',rcsid:'',ttv:'',ttc:'',ttt:'',ttd:0,ttsel:''};
-let db=null,user=null,me=null,myId='local',isAdmin=true,live=false;const loaded=new Set();
+let db=null,user=null,me=null,myId='local',isAdmin=true,live=false,greeted=0;const loaded=new Set();
 
 const set_=()=>({...DEF,...(S.settings.school||{})});
 const splitList=v=>String(v||'').split(',').map(x=>x.trim()).filter(Boolean);
@@ -411,6 +411,9 @@ function vMarks(){
 }
 
 function whoAmI(){if(!live)return 'You';const t=myTeacher();return t?t.name:(me?.name||'Administrator')}
+function timeGreeting(){const h=new Date().getHours();return h<12?'Good morning':h<17?'Good afternoon':'Good evening'}
+function greetBanner(){if(!live||Date.now()>greeted)return '';if(role()==='pending')return '';
+  return `<div class="panel" style="margin:0 0 18px"><h3 style="margin:0">${esc(timeGreeting())}, ${esc(whoAmI())}</h3></div>`}
 function logChange(sh,e){sh.log=[...(Array.isArray(sh.log)?sh.log:[]),{at:Date.now(),by:myId||'',who:whoAmI(),...e}].slice(-400)}
 function historyPanel(sh){const L=(Array.isArray(sh?.log)?sh.log:[]).slice().reverse();if(!L.length)return '<details class="panel hist"><summary>Change history</summary><p class="note">No changes recorded yet. Every score typed from now on is listed here with who changed it and when.</p></details>';
   const f=v=>v==null?'blank':String(v);
@@ -929,7 +932,7 @@ function render(){attCache={};
   $('#signOutBtn').style.display=(live&&window.firebase?.auth?.().currentUser)?'':'none';
   const ae=document.activeElement,fid=ae&&ae.id,sel=ae&&'selectionStart' in ae&&ae.type!=='number'?[ae.selectionStart,ae.selectionEnd]:null;
   if(live&&BASE.some(c=>!loaded.has(c))){$('#view').innerHTML='<p class="empty">Loading records…</p>';return}
-  $('#view').innerHTML=nowNext()+(isAdmin&&live&&!me?.isOwner&&!myTeacher()&&Object.keys(S.teachers).length?linkBanner():'')+VIEWS[st.view][1]();
+  $('#view').innerHTML=greetBanner()+nowNext()+(isAdmin&&live&&!me?.isOwner&&!myTeacher()&&Object.keys(S.teachers).length?linkBanner():'')+VIEWS[st.view][1]();
   if(fid&&!dlg.contains(ae)){const n=document.getElementById(fid);if(n&&n!==ae){n.focus();try{sel&&n.setSelectionRange(sel[0],sel[1])}catch(e){}}}
   if(inked){const b=document.querySelector(`[data-mark="${CSS.escape(inked)}"]`);if(b){b.classList.add('ink');b.focus()}inked=''}
   fillNames();
@@ -970,8 +973,8 @@ try{
   firebase.auth().onAuthStateChanged(fbUser=>{
     clearTimeout(fallback);
     if(!fbUser){db=null;user=null;me=null;myId='local';isAdmin=false;live=false;loaded.clear();renderSignIn();return}
-    db=firebase.firestore();user=null;myId=fbUser.uid;isAdmin=(fbUser.email===ADMIN_EMAIL);me=isAdmin?{isOwner:true,name:'Administrator',id:myId}:null;
-    live=true;loaded.clear();render();
+    db=firebase.firestore();user=null;myId=fbUser.uid;isAdmin=(fbUser.email===ADMIN_EMAIL);me=isAdmin?{isOwner:true,name:fbUser.displayName||'Administrator',id:myId}:null;
+    live=true;loaded.clear();greeted=Date.now()+15000;render();
     setTimeout(()=>{if(BASE.some(c=>!loaded.has(c))){BASE.forEach(c=>loaded.add(c));toast('Some records are slow to load');render()}},10000);
     BASE.forEach(c=>watch(c,db.collection(c)));watch('timetable',db.collection('timetable'));watch('notices',db.collection('notices'));setInterval(remindTick,20000);setTimeout(remindTick,3000);
     if(isAdmin){watch('contacts',db.collection('contacts'));watch('payments',db.collection('payments'));watch('bills',db.collection('bills'));watch('remarks',db.collection('remarks'));watch('access',db.collection('access'));watch('clocking',db.collection('clocking'))}
