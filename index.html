@@ -7,6 +7,9 @@
 <meta name="claude:search" content="A school data management app where each teacher signs in, sees only the classes and subjects assigned to them and enters marks, while the administrator manages students, attendance registers, fees and staff, and analyses term results on the Kenyan CBE scale (performance levels EE, ME, AE, BE for Grades 1–6, and EE1 to BE2 for Junior School) with learning area means and level spreads, downloads them as spreadsheets, prints PDF report cards for parents, and builds a clash-free CBE timetable with a master timetable and a personal timetable for each teacher. Keeps records across school years with termly fee billing, end-of-year promotion, and staff positions such as HOI, Deputy HOI and Senior Teacher. It looks like an exercise book with ruled lines, a red margin and hand-written register marks. Also called a school management system, gradebook, mark entry or results broadsheet.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;700&family=Caveat:wght@700&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <style>
 /* VOICE everyday work tool for school staff: calm, dense, exact
    IDEA the class register and exercise book: ruled paper, red margin, inked marks
@@ -179,6 +182,7 @@ div.ttc{cursor:default}.ttc b{font-size:13px}.ttc span{font-size:11px;color:var(
     <h1 id="schoolName">School records</h1>
     <span class="sub" id="termLbl"></span>
     <span class="mode" id="mode">Connecting…</span>
+    <button class="btn ghost" id="signOutBtn" data-act="signOut" style="display:none">Sign out</button>
   </div>
   <nav id="nav"></nav>
 </header>
@@ -253,7 +257,7 @@ function attRate(sids,days){const ix=attIdx(days);let p=0,t=0;if(!sids){for(cons
 /* ---------- roles & mark sheets ---------- */
 const myTeacher=()=>Object.values(S.teachers).find(t=>t.uid&&t.uid===myId&&live);
 const role=()=>isAdmin?'admin':myTeacher()?'teacher':'pending';
-/* per-position access: [area, label, needs Editor sharing because its records are private to administrators] */
+/* per-position access: [area, label, private record — administrator-only unless a position is ticked for it] */
 const AREAS=[['overview','Overview',1],['students','Students list',0],['attendance','Attendance for every class',0],['marks','Marks for every class',1],['results','Results & analysis',1],['reports','Report cards',1],['timetable','Whole-school timetable',0],['fees','Fees',1],['staff','Staff & classes, settings',1],['messages','Message teachers privately',1],['notices','Post notices to all staff',0]];
 const OLDA=['overview','students','attendance','marks','results','reports','timetable','fees','staff'];
 const ALLA=AREAS.map(a=>a[0]),NEEDS_ED=Object.fromEntries(AREAS.map(a=>[a[0],!!a[2]]));
@@ -261,7 +265,7 @@ const DEFPERMS={HOI:ALLA,DHOI:ALLA,ST:['notices'],HOD:[],'':[]};
 const permsOf=p=>{const x=set_().perms;p=p||'';const d=DEFPERMS[p]||[];if(!Array.isArray(x?.[p]))return d;const known=Array.isArray(x._known)?x._known:OLDA;return [...x[p],...d.filter(a=>!known.includes(a)&&!x[p].includes(a))]};
 /* the owner, the browser-only copy and Editors not yet linked to a staff name see everything */
 const fullAccess=()=>!live||!!me?.isOwner||(isAdmin&&!myTeacher());
-const can=a=>fullAccess()?isAdmin:permsOf(myTeacher()?.position).includes(a)&&(isAdmin||!NEEDS_ED[a]);
+const can=a=>fullAccess()?isAdmin:permsOf(myTeacher()?.position).includes(a);
 const adm_=a=>isAdmin&&can(a);
 function myTabs(){const rl=role();if(rl==='pending')return TABS.pending;if(!live)return TABS.admin.filter(k=>k!=='messages');if(fullAccess())return TABS.admin;const x=ALLA.filter(can);if(x.includes('overview'))return TABS.admin.filter(k=>k==='overview'||x.includes(k)||TABS.teacher.includes(k));return [...TABS.teacher,...TABS.admin.filter(k=>x.includes(k)&&!TABS.teacher.includes(k))]}
 const asg=t=>Array.isArray(t?.assignments)?t.assignments:[];
@@ -451,9 +455,9 @@ function promoteDlg(){const x=set_(),cl=classes(),ny=String(+x.year+1);onSave=nu
 
 function vStaff(){
   const s=set_(),reqs=Object.values(S.access);
-  const login=t=>!live?'':t.uid?`<span class="tag">Linked: <span data-uid="${esc(t.uid)}">…</span></span>`:'<span class="tag owe">No login yet</span>';
-  return `<h2>Staff &amp; classes</h2><p class="lede">Staff positions, what each teacher teaches, and how they sign in. Choose below what each position can open. Share the page as an Editor with staff who need private records (marks for every class, results, report cards, fees); everyone else as a Contributor.</p>
-  ${live?`<div class="panel" style="margin:0 0 18px"><h3>Teacher login requests</h3>${reqs.length?reqs.map(r=>`<div class="req"><span style="flex:1"><b data-uid="${esc(r.id)}">…</b> asks to sign in as <b>${esc(S.teachers[r.teacherId]?.name||'an unknown teacher')}</b></span><button class="btn pri" data-approve="${esc(r.id)}">Approve</button><button class="btn ghost" data-decline="${esc(r.id)}">Decline</button></div>`).join(''):'<p class="note" style="margin:0">None waiting. To add a teacher: add them below, share this page with them as a Contributor from the Share menu, then approve the request they send when they open it.</p>'}</div>`:'<div class="panel" style="margin:0 0 18px"><p class="note" style="margin:0">Teacher logins work in the Claude-hosted version of this app. This copy saves everything in this browser only.</p></div>'}
+  const login=t=>!live?'':t.uid?'<span class="tag">Linked</span>':'<span class="tag owe">No login yet</span>';
+  return `<h2>Staff &amp; classes</h2><p class="lede">Staff positions, what each teacher teaches, and how they sign in. Choose below what each position can open.</p>
+  ${live?`<div class="panel" style="margin:0 0 18px"><h3>Teacher login requests</h3>${reqs.length?reqs.map(r=>`<div class="req"><span style="flex:1">A visitor asks to sign in as <b>${esc(S.teachers[r.teacherId]?.name||'an unknown teacher')}</b></span><button class="btn pri" data-approve="${esc(r.id)}">Approve</button><button class="btn ghost" data-decline="${esc(r.id)}">Decline</button></div>`).join(''):'<p class="note" style="margin:0">None waiting. To add a teacher: add them below, then share this page\'s link with them. Once they sign in and send a request, approve it here.</p>'}</div>`:'<div class="panel" style="margin:0 0 18px"><p class="note" style="margin:0">Teacher logins need a connection to the shared database. This copy saves everything in this browser only.</p></div>'}
   <div class="grid2"><div><div class="bar"><h3 style="margin:0;flex:1">Teachers</h3><button class="btn pri" data-act="addTch">Add teacher</button></div>
   <div class="tw"><table class="t stack"><thead><tr><th>Name</th><th>Position</th><th>Teaches</th><th>Phone</th>${live?'<th>Login</th>':''}</tr></thead><tbody>${Object.values(S.teachers).sort((a,b)=>(POSRANK[a.position||'']??4)-(POSRANK[b.position||'']??4)||a.name.localeCompare(b.name)).map(t=>{const a=asg(t);const subs=[...new Set(a.map(x=>x.split('|')[1]))];return `<tr class="click" data-tch="${esc(t.id)}"><td data-l="Name"><b>${esc(t.name)}</b></td><td data-l="Position">${t.position?`<span class="tag">${esc(posName(t))}</span>`:'Teacher'}</td><td data-l="Teaches">${a.length?esc(subs.join(', '))+` <span class="note">(${a.length} sheet${a.length>1?'s':''})</span>`:'<span class="note">Nothing assigned</span>'}</td><td data-l="Phone" style="white-space:nowrap">${esc(t.phone)}</td>${live?`<td data-l="Login">${login(t)}</td>`:''}</tr>`}).join('')||'<tr><td colspan="4" class="empty">No teachers yet.</td></tr>'}</tbody></table></div>
   <div class="bar" style="margin-top:22px"><h3 style="margin:0;flex:1">Classes</h3><button class="btn pri" data-act="addClass">Add class</button></div>
@@ -466,9 +470,8 @@ function linkBanner(){const req=S.access[myId];const free=Object.values(S.teache
   return `<div class="panel" style="margin:0 0 18px"><h3>Which staff member are you?</h3><p class="note" style="margin-top:0">${req?`Request sent to sign in as <b>${esc(S.teachers[req.teacherId]?.name||'a teacher')}</b>. Once the school owner approves it, you see what your position allows.`:'Link your login to your name on the staff list so the school can set what your position sees.'}</p><div class="bar" style="margin:0"><label>I am<select id="reqT">${free.map(t=>`<option value="${esc(t.id)}"${req?.teacherId===t.id?' selected':''}>${esc(t.name)}</option>`).join('')||'<option value="">No unlinked staff</option>'}</select></label><button class="btn" data-act="sendReq">${req?'Change request':'Send request'}</button></div></div>`}
 function permPanel(){const ownr=me?.isOwner||!live;const P=[['HOI','HOI'],['DHOI','Deputy'],['ST','Senior'],['HOD','HOD'],['','Teacher']];
   return `<div class="panel"><h3>What each position can open</h3><p class="note" style="margin-top:0">Every teacher always has their own mark sheets, timetable and class registers. Tick anything extra a position should see.${ownr?'':' Only the school owner can change this.'}</p>
-  <div class="scroll"><table class="t perm"><thead><tr><th></th>${P.map(([,l])=>`<th class="c">${esc(l)}</th>`).join('')}</tr></thead><tbody>${AREAS.map(([a,l,e])=>`<tr><td>${esc(l)}${e?' <span class="ed" title="Needs Editor sharing">★</span>':''}</td>${P.map(([k,pl])=>`<td class="c"><input type="checkbox" data-perm="${k}|${a}"${permsOf(k).includes(a)?' checked':''}${ownr?'':' disabled'} aria-label="${esc(pl)}: ${esc(l)}"></td>`).join('')}</tr>`).join('')}</tbody></table></div>
-  <p class="note">★ Private records. A person sees these only if the page is shared with them as an <b>Editor</b>; for staff shared as Contributors these ticks are ignored. The other areas work for Contributors too.</p>
-  <p class="note">For Editors, unticked areas are hidden from their screens, not locked: Editor access to the page still reaches all records. Share as Editor only with people you trust with everything. Editors see everything until they link their login to their staff name.</p></div>`}
+  <div class="scroll"><table class="t perm"><thead><tr><th></th>${P.map(([,l])=>`<th class="c">${esc(l)}</th>`).join('')}</tr></thead><tbody>${AREAS.map(([a,l,e])=>`<tr><td>${esc(l)}${e?' <span class="ed" title="Private records">★</span>':''}</td>${P.map(([k,pl])=>`<td class="c"><input type="checkbox" data-perm="${k}|${a}"${permsOf(k).includes(a)?' checked':''}${ownr?'':' disabled'} aria-label="${esc(pl)}: ${esc(l)}"></td>`).join('')}</tr>`).join('')}</tbody></table></div>
+  <p class="note">★ Private records (fees, guardian contacts, every class's marks and results). Tick these only for positions you trust with the full school's data.</p></div>`}
 const BK_COLS=['settings','classes','teachers','students','attendance','payments','bills','remarks','timetable','notices'];
 async function backupAll(){const data={};BK_COLS.forEach(c=>data[c]=S[c]);data.sheets=S.sheets;data.msgs=S.msgs;
   const n=Object.keys(S.students).length,ms=Object.keys(S.sheets).length;
@@ -483,7 +486,7 @@ function restorePick(){const i=document.createElement('input');i.type='file';i.a
     const b=JSON.parse(txt);if(b.app!=='school-records'||!b.data)throw new Error('not a backup');restoreDlg(b)}catch(e){toast('That file is not a backup from this app.')}};i.click()}
 function restoreDlg(b){const d=b.data,cnt=k=>Object.keys(d[k]||{}).length;onSave=null;
   form.innerHTML=`<h3>Restore from backup</h3><p>Backup of <b>${esc(b.school||'school')}</b>, saved ${esc(new Date(b.savedAt).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}))}.</p><dl class="dl"><dt>Learners</dt><dd>${cnt('students')}</dd><dt>Teachers</dt><dd>${cnt('teachers')}</dd><dt>Classes</dt><dd>${cnt('classes')}</dd><dt>Mark sheets</dt><dd>${cnt('sheets')}</dd><dt>Registers</dt><dd>${cnt('attendance')}</dd><dt>Payments</dt><dd>${cnt('payments')}</dd></dl>
-  <p class="note">Records in the backup replace records with the same identity here. Records that are here but not in the backup are kept. Teacher logins are restored as they were; teachers on a different Claude account will need to request access again.</p><div class="acts"><button type="button" class="btn ghost" data-act="dlgClose">Cancel</button><button type="button" class="btn pri" data-act="doRestore">Restore these records</button></div>`;
+  <p class="note">Records in the backup replace records with the same identity here. Records that are here but not in the backup are kept. Teacher logins are restored as they were; teachers who signed in from a different device or account will need to request access again.</p><div class="acts"><button type="button" class="btn ghost" data-act="dlgClose">Cancel</button><button type="button" class="btn pri" data-act="doRestore">Restore these records</button></div>`;
   pendingRestore=b;dlg.showModal()}
 let pendingRestore=null;
 async function doRestore(){const b=pendingRestore;pendingRestore=null;dlg.close();if(!b)return;const d=b.data;
@@ -520,7 +523,7 @@ function noticeBoard(){const L=Object.values(S.notices).sort((a,b)=>b.at-a.at).s
 function thread(u,meSide){const L=inboxOf(u);if(!L.length)return '<p class="note">No messages yet.</p>';
   return `<div class="msgs">${L.map(m=>{const mine=meSide==='teacher'?m.kind==='reply':m.kind==='out';return `<div class="msg${mine?' me':''}"><div class="who">${esc(m.who||'')}${m.pos?' · '+esc(m.pos):''} · ${esc(fmtT(m.at))}${m.kind==='out'&&meSide==='admin'?(m.readAt?' · Read':' · Not read yet'):''}</div><div class="tx">${esc(m.text)}</div></div>`}).join('')}</div>`}
 function vMessages(){
-  if(!live)return '<p class="empty">Messages work in the Claude-hosted version of this app.</p>';
+  if(!live)return '<p class="empty">Messages need a connection to the shared database. Sign in to use them.</p>';
   setTimeout(markRead,0);
   const parts=[];
   if(msgAdmin()){const T=Object.values(S.teachers).filter(t=>t.uid&&t.uid!==myId).sort((a,b)=>unreadFor(b.uid)-unreadFor(a.uid)||a.name.localeCompare(b.name));const off=Object.values(S.teachers).filter(t=>!t.uid);
@@ -580,9 +583,9 @@ function remindTick(){if(!live)return;const r=lessonNow();const nn=nowNext();if(
 function toggleRemind(){lsSet('remind',lsGet('remind','on')==='off'?'on':'off');render();toast(lsGet('remind','on')==='on'?'Class reminders on':'Class reminders off')}
 function vAccess(){
   const name=me?.name||'';
-  if(!myId)return `<div class="gate panel"><h2>Sign in to continue</h2><p>This page could not tell who you are. Sign in to Claude, then open the page again.</p></div>`;
+  if(!myId)return `<div class="gate panel"><h2>Sign in to continue</h2><p>This page could not tell who you are. Reload the page and sign in again.</p></div>`;
   const req=S.access[myId];const free=Object.values(S.teachers).filter(t=>!t.uid).sort((a,b)=>a.name.localeCompare(b.name));
-  if(!Object.keys(S.teachers).length)return `<div class="gate panel"><h2>Welcome${name?', '+esc(name):''}</h2><p>You don't have access to this school's records yet, or the administrator hasn't added any teachers. If you're a teacher here, ask the administrator to add you and to share this page with you as a Contributor.</p></div>`;
+  if(!Object.keys(S.teachers).length)return `<div class="gate panel"><h2>Welcome${name?', '+esc(name):''}</h2><p>You don't have access to this school's records yet, or the administrator hasn't added any teachers. If you're a teacher here, ask the administrator to add you under Staff &amp; classes.</p></div>`;
   return `<div class="gate panel"><h2>Connect your login${name?', '+esc(name):''}</h2>${req?`<p>Your request to sign in as <b>${esc(S.teachers[req.teacherId]?.name||'a teacher')}</b> has been sent. The administrator will approve it, and this page will open your mark sheets as soon as they do.</p>`:'<p>Choose your name from the school\'s staff list. The administrator approves the request once, and after that this page opens straight to your mark sheets.</p>'}
   <div class="bar"><label style="flex:1">I am<select id="reqT">${free.map(t=>`<option value="${esc(t.id)}"${req?.teacherId===t.id?' selected':''}>${esc(t.name)}</option>`).join('')||'<option value="">No unlinked teachers</option>'}</select></label><button class="btn pri" data-act="sendReq">${req?'Change request':'Send request'}</button></div><p class="note">If your name isn't listed, ask the administrator to add you under Staff &amp; classes.</p></div>`;
 }
@@ -822,7 +825,7 @@ function cycle(date,cid,sid){if(!canMark(cid))return;const a=att(date,cid)||{id:
 let tUndo=null,tTimer=0;
 function toast(msg,act,fn){$('#toastMsg').textContent=msg;const b=$('#toastAct');b.textContent=act||'';b.style.display=act?'':'none';tUndo=fn||null;$('#toast').classList.add('on');clearTimeout(tTimer);tTimer=setTimeout(()=>$('#toast').classList.remove('on'),act?7000:3000)}
 $('#toastAct').addEventListener('click',()=>{tUndo&&tUndo();$('#toast').classList.remove('on')});
-async function sendReq(){const tid=$('#reqT')?.value;if(!tid)return;const r={id:myId,teacherId:tid,at:Date.now()};S.access[myId]=r;render();try{await db.collection('access').doc(myId).set(r);toast('Request sent')}catch(e){delete S.access[myId];render();toast('Could not send. Ask the administrator to share this page with you as a Contributor.')}}
+async function sendReq(){const tid=$('#reqT')?.value;if(!tid)return;const r={id:myId,teacherId:tid,at:Date.now()};S.access[myId]=r;render();try{await db.collection('access').doc(myId).set(r);toast('Request sent')}catch(e){delete S.access[myId];render();toast('Could not send. Check your connection and try again.')}}
 
 document.addEventListener('click',e=>{
   const t=e.target.closest('[data-act],[data-mark],[data-stu],[data-pay],[data-edit],[data-cls],[data-tch],[data-delpay],[data-pair],[data-approve],[data-decline],[data-unlink],[data-rstu],[data-ttc],[data-ttv],[data-ttd],[data-perm],[data-thr],[data-delnote],[data-popgo],[data-popx]');if(!t)return;
@@ -894,6 +897,11 @@ async function processClock(){let tid=myTeacher()?.id;if(!tid&&isAdmin){tid='adm
   }catch(e){toast('Location access denied or unavailable. Enable location permission and try again.')}}
 function gpsDistance(lat1,lon1,lat2,lon2){const R=6371e3;const φ1=lat1*Math.PI/180,φ2=lat2*Math.PI/180;const Δφ=(lat2-lat1)*Math.PI/180,Δλ=(lon2-lon1)*Math.PI/180;const a=Math.sin(Δφ/2)*Math.sin(Δφ/2)+Math.cos(φ1)*Math.cos(φ2)*Math.sin(Δλ/2)*Math.sin(Δλ/2);const c=2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));return R*c}
 document.addEventListener('click',e=>{if(e.target.dataset?.act==='clockNow'){e.preventDefault();processClock()}});
+document.addEventListener('click',e=>{const a=e.target.dataset?.act;
+  if(a==='signInGoogle'){e.preventDefault();firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(err=>toast('Sign-in failed: '+(err&&err.message||'try again')))}
+  else if(a==='signInTeacher'){e.preventDefault();firebase.auth().signInAnonymously().catch(err=>toast('Sign-in failed: '+(err&&err.message||'try again')))}
+  else if(a==='signOut'){e.preventDefault();firebase.auth().signOut()}
+});
 
 function vClocking(){
   const logs=Object.values(S.clocking||{}).sort((a,b)=>(b.at||0)-(a.at||0));
@@ -918,6 +926,7 @@ function render(){attCache={};
   $('#nav').innerHTML=tabs.map(k=>`<a href="#${k}"${k===st.view?' aria-current="page"':''}>${esc(VIEWS[k][0])}${k==='messages'&&un?`<span class="badge" aria-label="${un} unread">${un}</span>`:''}</a>`).join('');
   const cur=$('#nav [aria-current]');if(cur&&cur.offsetLeft+cur.offsetWidth>$('#nav').clientWidth+$('#nav').scrollLeft)$('#nav').scrollLeft=cur.offsetLeft-8;
   const m=$('#mode');if(live){m.classList.add('live');m.textContent=rl==='admin'?(fullAccess()?'Administrator':posName(myTeacher())+': '+myTeacher().name):rl==='teacher'?posName(myTeacher())+': '+myTeacher().name:'Not linked yet'}
+  $('#signOutBtn').style.display=(live&&window.firebase?.auth?.().currentUser)?'':'none';
   const ae=document.activeElement,fid=ae&&ae.id,sel=ae&&'selectionStart' in ae&&ae.type!=='number'?[ae.selectionStart,ae.selectionEnd]:null;
   if(live&&BASE.some(c=>!loaded.has(c))){$('#view').innerHTML='<p class="empty">Loading records…</p>';return}
   $('#view').innerHTML=nowNext()+(isAdmin&&live&&!me?.isOwner&&!myTeacher()&&Object.keys(S.teachers).length?linkBanner():'')+VIEWS[st.view][1]();
@@ -952,18 +961,24 @@ function watch(col,ref,one){ref.onSnapshot(snap=>{
     if(col==='notices'){(snap.docs||[]).forEach(d=>arrived('n|'+d.id,{...d.data(),id:d.id},'notices'));firstSnap.add('notices')}
     if(col==='teachers'||col==='settings'){watchSheets();watchInbox()}render();
   },err=>{loaded.add(col);if(isAdmin||BASE.includes(col)&&col!=='settings')toast('Could not load '+col+': '+(err&&err.message||'error'));render()})}
-(async()=>{
-  try{db=await window.claude?.use?.('db')}catch(e){db=null}
-  if(!db){clearTimeout(fallback);local('No shared database in this view.');return}
-  try{user=await window.claude.use('user')}catch(e){user=null}
-  me=user?await user.me():null;myId=me?.id||null;isAdmin=!!(me&&(me.isOwner||me.canEdit));
-  live=true;clearTimeout(fallback);render();
-  setTimeout(()=>{if(BASE.some(c=>!loaded.has(c))){BASE.forEach(c=>loaded.add(c));toast('Some records are slow to load');render()}},10000);
-  BASE.forEach(c=>watch(c,db.collection(c)));watch('timetable',db.collection('timetable'));watch('notices',db.collection('notices'));setInterval(remindTick,20000);setTimeout(remindTick,3000);
-  if(isAdmin){watch('contacts',db.collection('contacts'));watch('payments',db.collection('payments'));watch('bills',db.collection('bills'));watch('remarks',db.collection('remarks'));watch('access',db.collection('access'));watch('clocking',db.collection('clocking'))}
-  else if(myId)watch('access',db.collection('access').doc(myId),true);
-  watchSheets();watchInbox();
-})();
+const firebaseConfig={apiKey:"AIzaSyCJAlwRjygTL7LVW5SBniwABsBEkilOQmI",authDomain:"miles-solutions-org.firebaseapp.com",projectId:"miles-solutions-org",storageBucket:"miles-solutions-org.firebasestorage.app",messagingSenderId:"1056378966565",appId:"1:1056378966565:web:d29e41df8e43da2688a5cc"};
+const ADMIN_EMAIL='okothishmael2019@gmail.com';
+function renderSignIn(){$('#nav').innerHTML='';const m=$('#mode');m.classList.remove('live');m.textContent='Sign in';m.title='';$('#signOutBtn').style.display='none';
+  $('#view').innerHTML=`<div class="gate panel"><h2>Welcome to Miles Solutions</h2><p>Sign in to open this school's records.</p><div class="acts" style="flex-direction:column;align-items:stretch;gap:10px"><button class="btn pri" data-act="signInGoogle">Sign in with Google (Administrator)</button><button class="btn" data-act="signInTeacher">Continue as a staff member</button></div><p class="note" style="margin-top:14px">Staff: after continuing, pick your name under Staff &amp; classes so the administrator can approve your login.</p></div>`}
+try{
+  firebase.initializeApp(firebaseConfig);
+  firebase.auth().onAuthStateChanged(fbUser=>{
+    clearTimeout(fallback);
+    if(!fbUser){db=null;user=null;me=null;myId='local';isAdmin=false;live=false;loaded.clear();renderSignIn();return}
+    db=firebase.firestore();user=null;myId=fbUser.uid;isAdmin=(fbUser.email===ADMIN_EMAIL);me=isAdmin?{isOwner:true,name:'Administrator',id:myId}:null;
+    live=true;loaded.clear();render();
+    setTimeout(()=>{if(BASE.some(c=>!loaded.has(c))){BASE.forEach(c=>loaded.add(c));toast('Some records are slow to load');render()}},10000);
+    BASE.forEach(c=>watch(c,db.collection(c)));watch('timetable',db.collection('timetable'));watch('notices',db.collection('notices'));setInterval(remindTick,20000);setTimeout(remindTick,3000);
+    if(isAdmin){watch('contacts',db.collection('contacts'));watch('payments',db.collection('payments'));watch('bills',db.collection('bills'));watch('remarks',db.collection('remarks'));watch('access',db.collection('access'));watch('clocking',db.collection('clocking'))}
+    else if(myId)watch('access',db.collection('access').doc(myId),true);
+    watchSheets();watchInbox();
+  });
+}catch(e){clearTimeout(fallback);local('Could not reach the sign-in service.')}
 }
 </script>
 </body>
