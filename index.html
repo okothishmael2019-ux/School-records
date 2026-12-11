@@ -888,10 +888,13 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset?.sc
 /* QR code scanning for staff clocking */
 let scannerStream=null,scanVideo=null;
 async function startQRScan(){
-  try{scannerStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:400},height:{ideal:300}}});
+  const status=document.getElementById('cameraStatus');
+  try{status.innerHTML='✓ Camera access granted. Starting camera...';status.style.borderLeftColor='var(--blue)';
+    scannerStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:400},height:{ideal:300}}});
     const cv=document.querySelector('[data-scan="cv"]');if(!cv)return;scanVideo=document.createElement('video');scanVideo.setAttribute('playsinline','');scanVideo.setAttribute('autoplay','');scanVideo.setAttribute('muted','');
-    scanVideo.srcObject=scannerStream;scanVideo.onloadedmetadata=()=>{scanVideo.play();scanLoop()};cv.style.display='block'}
-  catch(e){toast('Camera access denied or not available. '+(e.message||''))}}
+    scanVideo.srcObject=scannerStream;status.innerHTML='✓ Camera ready. Point at QR code...';
+    scanVideo.onloadedmetadata=()=>{scanVideo.play();scanLoop()};cv.style.display='block'}
+  catch(e){const msg=e.name+': '+e.message;status.innerHTML='✗ Camera failed<br>'+esc(msg)+'<br><br><b>Try:</b><br>1. Refresh page<br>2. Grant camera permission<br>3. Use Chrome/Firefox';status.style.borderLeftColor='var(--red)';toast('Camera error: '+e.name)}}
 function scanLoop(){if(!scannerStream||!scanVideo)return;const cv=document.querySelector('[data-scan="cv"]');if(!cv)return;
   try{const ctx=cv.getContext('2d');ctx.drawImage(scanVideo,0,0,cv.width,cv.height);const imgData=ctx.getImageData(0,0,cv.width,cv.height);const code=jsQR(imgData.data,cv.width,cv.height);if(code&&code.data){stopQRScan();processClock(code.data)}else setTimeout(scanLoop,100)}
   catch(e){setTimeout(scanLoop,100)}}
@@ -904,7 +907,7 @@ async function processClock(data){if(data!=='clock-in-out')return;let tid=myTeac
     const id=uid('clock');const ev={id,date:today,at:time,type,teacherId:tid,lat:pos.coords.latitude,lng:pos.coords.longitude};put('clocking',ev);toast('Clocked '+type+' at '+new Date(time).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}))
   }catch(e){toast('Location access denied or unavailable. Enable location permission and try again.')}}
 function gpsDistance(lat1,lon1,lat2,lon2){const R=6371e3;const φ1=lat1*Math.PI/180,φ2=lat2*Math.PI/180;const Δφ=(lat2-lat1)*Math.PI/180,Δλ=(lon2-lon1)*Math.PI/180;const a=Math.sin(Δφ/2)*Math.sin(Δφ/2)+Math.cos(φ1)*Math.cos(φ2)*Math.sin(Δλ/2)*Math.sin(Δλ/2);const c=2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));return R*c}
-document.addEventListener('click',e=>{if(e.target.dataset?.act==='scanQR'){e.preventDefault();startQRScan();form.innerHTML='<h3>Scan QR Code</h3><p class="lede">Point your camera at the QR code at the school gate.</p><canvas data-scan="cv" width="400" height="300" style="border:1px solid var(--rule);border-radius:8px;width:100%;max-width:400px;display:block;margin:12px 0"></canvas><div class="acts"><button class="btn ghost" data-act="dlgClose">Cancel</button></div>';dlg.showModal()}});
+document.addEventListener('click',e=>{if(e.target.dataset?.act==='scanQR'){e.preventDefault();form.innerHTML='<h3>Scan QR Code</h3><p class="lede">Point your camera at the QR code at the school gate.</p><div style="border:1px solid var(--rule);border-radius:8px;padding:12px;background:var(--soft);margin:12px 0"><p style="margin:0 0 8px;font-size:13px;color:var(--mute)"><b>Camera Status:</b></p><div id="cameraStatus" style="font-size:13px;padding:8px;background:var(--paper);border-radius:6px;border-left:3px solid var(--yel)">Requesting camera access...</div></div><canvas data-scan="cv" width="400" height="300" style="border:1px solid var(--rule);border-radius:8px;width:100%;max-width:400px;display:none;margin:12px 0;background:var(--soft)"></canvas><div class="acts"><button class="btn ghost" data-act="dlgClose">Cancel</button></div>';dlg.showModal();startQRScan()}});
 
 function vClocking(){
   const logs=Object.values(S.clocking||{}).sort((a,b)=>(b.at||0)-(a.at||0));
