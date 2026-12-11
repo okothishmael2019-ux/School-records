@@ -916,7 +916,7 @@ function vClocking(){
 
 /* ---------- render ---------- */
 const VIEWS={messages:['Messages',vMessages],overview:['Overview',vOverview],students:['Students',vStudents],attendance:['Attendance',vAttendance],marks:['Marks',vMarks],results:['Results',vResults],reports:['Report cards',vReports],timetable:['Timetable',vTimetable],fees:['Fees',vFees],staff:['Staff & classes',vStaff],clocking:['Staff clocking',vClocking],access:['Connect login',vAccess]};
-const TABS={admin:['overview','students','attendance','marks','results','reports','timetable','fees','messages','staff','clocking'],teacher:['marks','timetable','attendance','messages'],pending:['access']};
+const TABS={admin:['overview','students','attendance','marks','results','reports','timetable','fees','messages','staff','clocking'],teacher:['marks','timetable','attendance','clocking','messages'],pending:['access']};
 async function fillNames(){if(!user)return;const els=[...document.querySelectorAll('[data-uid]')];if(!els.length)return;const ps=await user.profiles([...new Set(els.map(e=>e.dataset.uid))]);els.forEach(e=>{e.textContent=ps[e.dataset.uid]?.name||'A Claude user'})}
 function render(){attCache={};
   const s=set_(),rl=role(),tabs=myTabs();
