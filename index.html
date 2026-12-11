@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>School records</title>
-<meta name="claude:search" content="A school data management app where each teacher signs in, sees only the classes and subjects assigned to them and enters marks, while the administrator manages students, attendance registers, fees and staff, and analyses term results with class positions, subject means and grade spreads, then downloads them as spreadsheets. It looks like an exercise book with ruled lines, a red margin and hand-written register marks. Also called a school management system, gradebook, mark entry or results broadsheet.">
+<meta name="claude:search" content="A school data management app where each teacher signs in, sees only the classes and subjects assigned to them and enters marks, while the administrator manages students, attendance registers, fees and staff, and analyses term results with class positions, subject means and grade spreads, downloads them as spreadsheets and prints PDF report cards for parents. It looks like an exercise book with ruled lines, a red margin and hand-written register marks. Also called a school management system, gradebook, mark entry or results broadsheet.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;700&family=Caveat:wght@700&display=swap" rel="stylesheet">
 <style>
@@ -121,6 +121,26 @@ dialog::backdrop{background:#0b0e1699}
 .req:last-child{border-bottom:0}
 .gate{max-width:560px;margin:30px auto}
 .pos{font-weight:700;font-variant-numeric:tabular-nums}
+.rcgrid{display:grid;grid-template-columns:minmax(0,17em) minmax(0,1fr);gap:20px;align-items:start}
+.rclist{max-height:760px;overflow:auto}
+.t tr.sel td{background:var(--soft);font-weight:700}
+.rc{border:1.5px solid var(--rule);border-radius:10px;background:#fff;color:#1b2340;overflow:hidden;max-width:720px}
+.rc header{display:flex;justify-content:space-between;gap:12px;background:#1b2340;color:#fff;padding:16px 18px;border-bottom:4px solid #d23b3f}
+.rc header b{display:block;font-size:20px;line-height:1.15}.rc header span{font-size:13px;color:#c9d2ee}.rc .rt{text-align:right}.rc .rt b{font-size:16px}
+.rcinfo{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);gap:4px 12px;margin:0;padding:14px 18px;font-size:15px}
+.rcinfo dt{color:#5d6581;font-size:13px;align-self:center}.rcinfo dd{margin:0}
+.rct{width:100%;border-collapse:collapse;font-size:14px}
+.rct th{background:#eef3fd;color:#5d6581;font-weight:500;font-size:13px;text-align:left;padding:7px 10px;border-bottom:2px solid #2f5fd0}
+.rct td{padding:7px 10px;border-bottom:1px solid #cfdcf5}.rct .r{text-align:right;font-variant-numeric:tabular-nums}
+.rc .rcsum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:12px 18px 0}
+.rcsum div{border:1.5px solid #cfdcf5;border-radius:8px;padding:8px 10px}.rcsum b{display:block;font-size:20px}.rcsum span{font-size:12px;color:#5d6581}
+.rc>.note{padding:0 18px;color:#5d6581}
+.rcrem{padding:10px 18px 16px}.rcrem span{font-size:13px;font-weight:700}.rcrem p{margin:4px 0 10px;border:1.5px solid #cfdcf5;border-radius:8px;padding:8px 10px;min-height:44px;font-size:15px}
+.fl{display:grid;gap:4px;font-size:13px;color:var(--mute);margin-bottom:10px}
+textarea{font:inherit;font-size:16px;color:inherit;padding:8px 10px;border:1.5px solid var(--rule);border-radius:8px;background:var(--paper);resize:vertical;min-height:60px}
+.btn[disabled]{opacity:.45;cursor:default}
+@media(max-width:900px){.rcgrid{grid-template-columns:minmax(0,1fr)}.rclist{max-height:260px}}
+@media(max-width:600px){.rcinfo{grid-template-columns:auto minmax(0,1fr)}.rc .rcsum{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -145,10 +165,10 @@ const parseYmd=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,
 const TODAY=ymd(new Date());
 const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const BASE=['settings','classes','teachers','students','attendance'];
-const COLS=[...BASE,'payments','access','sheets'];
+const COLS=[...BASE,'payments','access','sheets','remarks'];
 const S={};COLS.forEach(c=>S[c]={});
-const DEF={name:'School records',currency:'KES',term:'Term 1',subjects:'Mathematics, English, Science, History, Art'};
-const st={view:'',cls:'',date:TODAY,q:'',fcls:'',mpair:'',mterm:'',rterm:'',rcls:''};
+const DEF={name:'School records',currency:'KES',term:'Term 1',subjects:'Mathematics, English, Science, History, Art',address:'',head:'',termStart:'',termEnd:'',nextTerm:''};
+const st={view:'',cls:'',date:TODAY,q:'',fcls:'',mpair:'',mterm:'',rterm:'',rcls:'',rcterm:'',rccls:'',rcsid:''};
 let db=null,user=null,me=null,myId='local',isAdmin=true,live=false;const loaded=new Set();
 
 const set_=()=>({...DEF,...(S.settings.school||{})});
@@ -307,7 +327,7 @@ function vResults(){
   const best=stats.filter(x=>x.mean!=null).sort((a,b)=>b.mean-a.mean);const weak=means.filter(r=>r.mean<50).length;
   const cm=cl.filter(c=>!st.rcls||c.id===st.rcls);
   return `<h2>Results &amp; analysis</h2><p class="lede">${esc(term)} results built from every teacher's mark sheets. Positions are by mean mark within each class.</p>
-  <div class="bar"><label>Term<select id="rTerm">${termOpts(term)}</select></label><label>Class<select id="rCls">${classOpts(st.rcls,true)}</select></label><button class="btn pri" data-act="dlBroad">Download results</button><button class="btn" data-act="dlSubj">Download subject analysis</button></div>
+  <div class="bar"><label>Term<select id="rTerm">${termOpts(term)}</select></label><label>Class<select id="rCls">${classOpts(st.rcls,true)}</select></label><button class="btn pri" data-act="dlBroad">Download results</button><button class="btn" data-act="dlSubj">Download subject analysis</button><a class="btn" href="#reports" style="text-decoration:none;display:inline-flex;align-items:center">Report cards</a></div>
   <div class="figs" style="grid-template-columns:repeat(auto-fit,minmax(10em,1fr));margin-bottom:16px"><div class="fig"><b>${r1(overall)}</b><span>mean mark</span></div><div class="fig"><b>${esc(best[0]?.s||'–')}</b><span>strongest subject${best[0]?' ('+r1(best[0].mean)+')':''}</span></div><div class="fig"><b>${esc(best.length>1?best[best.length-1].s:'–')}</b><span>weakest subject${best.length>1?' ('+r1(best[best.length-1].mean)+')':''}</span></div><div class="fig"><b>${weak}</b><span>students with a mean below 50</span></div></div>
   <div class="grid2"><div class="panel" style="margin-top:0"><h3>Grades by subject</h3><div class="rows">${stats.map(x=>`<div class="subrow"><span>${esc(x.s)}</span><div class="stackbar" title="A ${x.d.A}, B ${x.d.B}, C ${x.d.C}, D ${x.d.D}, E ${x.d.E}">${x.n?['A','B','C','D','E'].map(L=>`<i class="g${L}" style="width:${x.d[L]/x.n*100}%"></i>`).join(''):''}</div><span class="v">${r1(x.mean)}</span></div>`).join('')}</div><div class="legend">${['A','B','C','D','E'].map(L=>`<span><i class="g${L}"></i>${L}</span>`).join('')}<span>Right: subject mean</span></div></div>
   <div class="panel" style="margin-top:0"><h3>Mark sheets received</h3><div class="scroll"><table class="cm"><thead><tr><th>Class</th>${subs.map(s=>`<th>${esc(s.slice(0,4))}</th>`).join('')}</tr></thead><tbody>${cm.map(c=>{const t=studentsIn(c.id).length;return `<tr><td>${esc(c.name)}</td>${subs.map(s=>{const sh=sheetFor(c.id,s,term)?.sheet;const n=studentsIn(c.id).filter(x=>scoreOf(sh,x.id)!=null).length;const tf=teacherFor(c.id,s);return `<td class="${n&&n>=t?'ok':n?'part':'none'}" title="${esc(s)}: ${n} of ${t}${tf?' · '+esc(tf.name):''}">${n>=t&&t?'✓':n?n+'/'+t:'–'}</td>`}).join('')}</tr>`}).join('')}</tbody></table></div><p class="note">✓ complete · 3/8 partly entered · – not started. Hover for the teacher.</p></div></div>
@@ -346,6 +366,78 @@ function vAccess(){
   <div class="bar"><label style="flex:1">I am<select id="reqT">${free.map(t=>`<option value="${esc(t.id)}"${req?.teacherId===t.id?' selected':''}>${esc(t.name)}</option>`).join('')||'<option value="">No unlinked teachers</option>'}</select></label><button class="btn pri" data-act="sendReq">${req?'Change request':'Send request'}</button></div><p class="note">If your name isn't listed, ask the administrator to add you under Staff &amp; classes.</p></div>`;
 }
 
+/* ---------- report cards ---------- */
+const libs={};
+function loadLib(url,get){return libs[url]||(libs[url]=new Promise((res,rej)=>{const s=document.createElement('script');s.src=url;s.onload=()=>res(get());s.onerror=()=>{delete libs[url];rej(new Error('offline'))};document.head.appendChild(s)}))}
+const getPdf=()=>loadLib('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',()=>window.jspdf.jsPDF);
+const getZip=()=>loadLib('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js',()=>window.JSZip);
+const SUBREM={A:'Excellent',B:'Very good',C:'Good',D:'Fair',E:'Needs improvement'};
+const TREM={A:'An excellent term. Keep up the hard work.',B:'Very good work this term. Aim even higher next term.',C:'Good progress. More effort will bring better results.',D:'Fair work. Needs more effort and regular revision.',E:'Needs much more effort, with support at home and in school.'};
+const HREM={A:'Excellent results. Well done.',B:'Very good. Keep it up.',C:'Good. Work harder next term.',D:'Fair. You can do better with more effort.',E:'You must improve. Let us work on it together.'};
+const remKey=(term,sid)=>(term+'_'+sid).replace(/[^A-Za-z0-9_-]/g,'-');
+const fmtD=s=>s?parseYmd(s).toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'}):'';
+function rep(sid,term){
+  const s=S.students[sid];const c=S.classes[s.classId];const {rows}=results(term,s.classId);const r=rows.find(x=>x.s.id===sid);const set=set_();
+  const lines=subjects().map(sub=>{const v=r.sc[sub];return {sub,v,g:letter(v),cm:subjectStats(rows,sub).mean,t:teacherFor(s.classId,sub)?.name||'',rem:v==null?'':SUBREM[letter(v)]}});
+  let p=0,l=0,a=0;for(const x of Object.values(S.attendance)){if(set.termStart&&x.date<set.termStart||set.termEnd&&x.date>set.termEnd)continue;const m=(x.marks||{})[sid];if(m==='P')p++;else if(m==='L')l++;else if(m==='A')a++}
+  const g=letter(r.mean),rm=S.remarks[remKey(term,sid)]||{};
+  return {s,c,ct:S.teachers[c?.teacherId]?.name||'',term,set,lines,tot:r.tot,n:r.n,mean:r.mean,g,pos:r.pos,of:r.of,att:{p,l,a,t:p+l+a},tRem:rm.teacher??(g?TREM[g]:''),hRem:rm.head??(g?HREM[g]:''),year:(set.termEnd||TODAY).slice(0,4)};
+}
+function cardHtml(d){
+  return `<article class="rc"><header><div><b>${esc(d.set.name)}</b>${d.set.address?`<span>${esc(d.set.address)}</span>`:''}</div><div class="rt"><b>Report card</b><span>${esc(d.term)} ${esc(d.year)}</span></div></header>
+  <dl class="rcinfo"><dt>Name</dt><dd><b>${esc(sname(d.s))}</b></dd><dt>Admission no.</dt><dd>${esc(d.s.adm)}</dd><dt>Class</dt><dd>${esc(d.c?.name||'–')}</dd><dt>Class teacher</dt><dd>${esc(d.ct||'–')}</dd></dl>
+  <div class="scroll"><table class="rct"><thead><tr><th>Subject</th><th class="r">Mark</th><th class="r">Grade</th><th class="r">Class mean</th><th>Remark</th></tr></thead><tbody>${d.lines.map(x=>`<tr><td>${esc(x.sub)}</td><td class="r">${x.v??'–'}</td><td class="r"><b>${x.g||'–'}</b></td><td class="r">${r1(x.cm)}</td><td>${esc(x.rem)}</td></tr>`).join('')}</tbody></table></div>
+  <div class="rcsum"><div><b>${d.n?d.tot:'–'}</b><span>total of ${d.n*100}</span></div><div><b>${r1(d.mean)}</b><span>mean mark</span></div><div><b>${d.g||'–'}</b><span>grade</span></div><div><b>${d.pos?d.pos+' / '+d.of:'–'}</b><span>position in class</span></div></div>
+  <p class="note" style="margin:8px 0 0">Attendance: ${d.att.t?`present ${d.att.p}, late ${d.att.l}, absent ${d.att.a} of ${d.att.t} days recorded`:'no register days recorded'}. Grades: A 80–100, B 70–79, C 60–69, D 50–59, E below 50.</p>
+  <div class="rcrem"><span>Class teacher's remark</span><p>${esc(d.tRem)||'&nbsp;'}</p><span>Head teacher's remark${d.set.head?' ('+esc(d.set.head)+')':''}</span><p>${esc(d.hRem)||'&nbsp;'}</p></div>
+  ${d.set.termEnd||d.set.nextTerm?`<p class="note" style="margin:8px 0 0">${d.set.termEnd?'Term closed '+esc(fmtD(d.set.termEnd))+'. ':''}${d.set.nextTerm?'Next term begins '+esc(fmtD(d.set.nextTerm))+'.':''}</p>`:''}</article>`;
+}
+function drawCard(doc,d){
+  const W=210,M=14,navy=[27,35,64],blue=[47,95,208],mute=[93,101,129],rule=[207,220,245];let y;
+  const T=(s,x,yy,o={})=>{doc.setFont('helvetica',o.b?'bold':'normal');doc.setFontSize(o.sz||10);doc.setTextColor(...(o.c||navy));doc.text(String(s??''),x,yy,o.a?{align:o.a}:undefined)};
+  doc.setFillColor(...navy);doc.rect(0,0,W,32,'F');
+  T(d.set.name,M,14,{b:1,sz:18,c:[255,255,255]});if(d.set.address)T(d.set.address,M,22,{sz:9.5,c:[201,210,238]});
+  T('Report card',W-M,14,{b:1,sz:13,c:[255,255,255],a:'right'});T(d.term+' '+d.year,W-M,22,{sz:10,c:[201,210,238],a:'right'});
+  doc.setFillColor(210,59,63);doc.rect(0,32,W,1.2,'F');
+  y=44;const info=[['Name',sname(d.s)],['Admission no.',d.s.adm],['Class',d.c?.name||'–'],['Class teacher',d.ct||'–']];
+  info.forEach(([k,v],i)=>{const x=i%2?110:M,yy=y+Math.floor(i/2)*8;T(k,x,yy,{sz:9,c:mute});T(v,x+28,yy,{b:i===0,sz:10.5})});
+  y=66;const cols=[[M+2,'Subject','left'],[90,'Mark','right'],[106,'Grade','right'],[132,'Class mean','right'],[140,'Remark','left']];
+  doc.setFillColor(238,243,253);doc.rect(M,y-5.5,W-2*M,8,'F');cols.forEach(([x,h,a])=>T(h,x,y,{b:1,sz:9,c:mute,a}));
+  doc.setDrawColor(...blue);doc.setLineWidth(.5);doc.line(M,y+2.5,W-M,y+2.5);y+=9;
+  doc.setLineWidth(.2);doc.setDrawColor(...rule);
+  d.lines.forEach(x=>{T(x.sub,M+2,y,{sz:10});T(x.v??'–',90,y,{sz:10,a:'right'});T(x.g||'–',106,y,{b:1,sz:10,a:'right'});T(r1(x.cm),132,y,{sz:10,a:'right',c:mute});T(x.rem,140,y,{sz:9.5});doc.line(M,y+3,W-M,y+3);y+=8.5});
+  y+=4;const bw=(W-2*M-9)/4;[[d.n?d.tot:'–','Total of '+d.n*100],[r1(d.mean),'Mean mark'],[d.g||'–','Grade'],[d.pos?d.pos+' / '+d.of:'–','Position in class']].forEach(([v,k],i)=>{const x=M+i*(bw+3);doc.setDrawColor(...rule);doc.setLineWidth(.4);doc.roundedRect(x,y,bw,18,2,2,'S');T(v,x+4,y+9,{b:1,sz:15});T(k,x+4,y+14.5,{sz:8.5,c:mute})});
+  y+=25;T('Attendance: '+(d.att.t?`present ${d.att.p}, late ${d.att.l}, absent ${d.att.a} of ${d.att.t} days recorded`:'no register days recorded'),M,y,{sz:9.5});
+  y+=6;T('Grades: A 80–100 · B 70–79 · C 60–69 · D 50–59 · E below 50',M,y,{sz:8.5,c:mute});
+  const box=(label,text,yy)=>{T(label,M,yy,{b:1,sz:9.5});doc.setDrawColor(...rule);doc.setLineWidth(.4);doc.roundedRect(M,yy+2.5,W-2*M,22,2,2,'S');doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(...navy);doc.text(doc.splitTextToSize(text||'',W-2*M-8).slice(0,3),M+4,yy+9);doc.setDrawColor(...mute);doc.setLineWidth(.2);doc.line(W-M-60,yy+20.5,W-M-4,yy+20.5);T('Signature',W-M-60,yy+23.5,{sz:7.5,c:mute})};
+  y+=10;box("Class teacher's remark",d.tRem,y);y+=32;box("Head teacher's remark"+(d.set.head?' ('+d.set.head+')':''),d.hRem,y);
+  y+=34;if(d.set.termEnd)T('Term closed: '+fmtD(d.set.termEnd),M,y,{sz:10});if(d.set.nextTerm)T('Next term begins: '+fmtD(d.set.nextTerm),110,y,{b:1,sz:10});
+  y+=14;doc.setDrawColor(...mute);doc.setLineWidth(.2);doc.line(M,y,M+70,y);T("Parent's / guardian's signature",M,y+4,{sz:8,c:mute});doc.line(110,y,W-M,y);T('Date',110,y+4,{sz:8,c:mute});
+  T('Printed '+fmtD(TODAY),W-M,287,{sz:7.5,c:mute,a:'right'});
+}
+const rcName=d=>fileTag((d.c?.name||'class')+' '+d.s.adm+' '+sname(d.s)+' '+d.term)+'.pdf';
+async function saveFile(name,data){
+  try{const d=await window.claude?.use?.('downloads');if(d){await d.save({filename:name,data});return true}}catch(e){toast(e&&e.code==='declined'?'Download cancelled':'Could not download: '+(e&&e.message||'error'));return false}
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));a.download=name;document.body.appendChild(a);a.click();a.remove();return true}catch(e){toast('Could not download here');return false}
+}
+async function rcPdf(ids){let J;try{J=await getPdf()}catch(e){toast('Could not load the PDF maker. Check your internet connection and try again.');return null}
+  const doc=new J({unit:'mm',format:'a4'});ids.forEach((id,i)=>{if(i)doc.addPage();drawCard(doc,rep(id,st.rcterm))});return doc}
+async function rcOne(){const doc=await rcPdf([st.rcsid]);if(doc)saveFile(rcName(rep(st.rcsid,st.rcterm)),doc.output('blob'))}
+async function rcClass(){const ids=studentsIn(st.rccls).map(s=>s.id);if(!ids.length)return;toast('Making '+ids.length+' report cards…');const doc=await rcPdf(ids);if(doc)saveFile(fileTag('Report cards '+S.classes[st.rccls].name+' '+st.rcterm)+'.pdf',doc.output('blob'))}
+async function rcZip(){const ids=studentsIn(st.rccls).map(s=>s.id);if(!ids.length)return;let Z;try{Z=await getZip()}catch(e){toast('Could not load the ZIP maker. Check your internet connection.');return}
+  const z=new Z();for(let i=0;i<ids.length;i++){const doc=await rcPdf([ids[i]]);if(!doc)return;z.file(rcName(rep(ids[i],st.rcterm)),doc.output('arraybuffer'));toast('Making report '+(i+1)+' of '+ids.length+'…')}
+  const blob=await z.generateAsync({type:'blob'});saveFile(fileTag('Report cards '+S.classes[st.rccls].name+' '+st.rcterm)+'.zip',blob)}
+function vReports(){
+  const cl=classes();if(!cl.length)return emptyState();if(!st.rcterm)st.rcterm=set_().term;if(!st.rccls||!S.classes[st.rccls])st.rccls=cl[0].id;
+  const ss=studentsIn(st.rccls);getPdf().catch(()=>{});
+  const {rows}=results(st.rcterm,st.rccls);if(!ss.some(s=>s.id===st.rcsid))st.rcsid=rows[0]?.s.id||'';const d=st.rcsid?rep(st.rcsid,st.rcterm):null;const i=rows.findIndex(r=>r.s.id===st.rcsid);
+  return `<h2>Report cards</h2><p class="lede">One page per student, ready to print or send to parents. Remarks start from a suggestion based on the student's mean; edit any of them below the card.</p>
+  <div class="bar"><label>Term<select id="rcTerm">${termOpts(st.rcterm)}</select></label><label>Class<select id="rcCls">${classOpts(st.rccls)}</select></label><button class="btn pri" data-act="rcClass">Whole class, one PDF</button><button class="btn" data-act="rcZip">Separate PDFs (ZIP)</button><button class="btn ghost" data-act="settings">Report settings</button></div>
+  ${ss.length?`<div class="rcgrid"><div class="tw rclist"><table class="t"><thead><tr><th class="r">Pos.</th><th>Student</th><th class="r">Mean</th></tr></thead><tbody>${rows.map(r=>`<tr class="click${r.s.id===st.rcsid?' sel':''}" data-rstu="${esc(r.s.id)}"><td class="r pos">${r.pos??'–'}</td><td>${esc(sname(r.s))}</td><td class="r">${r1(r.mean)}</td></tr>`).join('')}</tbody></table></div>
+  <div>${cardHtml(d)}<div class="bar" style="margin-top:12px"><button class="btn" data-act="rcPrev"${i<=0?' disabled':''}>Previous</button><button class="btn" data-act="rcNext"${i>=ss.length-1?' disabled':''}>Next</button><button class="btn pri" data-act="rcOne">Download this report (PDF)</button></div>
+  <div class="panel"><h3>Remarks for ${esc(d.s.first)}</h3><label class="fl">Class teacher's remark<textarea id="remT" data-rem="teacher" rows="2">${esc(d.tRem)}</textarea></label><label class="fl">Head teacher's remark<textarea id="remH" data-rem="head" rows="2">${esc(d.hRem)}</textarea></label><p class="note">Saved when you leave each box. Clear a box to go back to the suggestion.</p></div></div></div>`:'<p class="empty">No students in this class.</p>'}`;
+}
+
 /* ---------- forms ---------- */
 const dlg=$('#dlg'),form=$('#dlgForm');let onSave=null;
 function openForm(title,fields,vals,save,extra=''){
@@ -373,7 +465,7 @@ function editTeacher(t={}){
   openForm(t.id?'Edit teacher':'Add teacher',[{k:'name',label:'Full name',req:1},{k:'subject',label:'Main subject'},{k:'phone',label:'Phone',type:'tel'},{k:'email',label:'Email',type:'email'}],t,save,extra+(t.uid?'<p class="note"><button type="button" class="btn ghost" data-unlink="'+esc(t.id)+'">Remove this teacher\'s login</button></p>':''));
 }
 function addPayment(sid){const ss=studentsIn('');if(!ss.length){toast('Add a student first');return}const s=S.students[sid];openForm('Record a payment',[{k:'studentId',label:'Student',options:ss.map(x=>[x.id,sname(x)+' ('+x.adm+')']),full:1,req:1},{k:'amount',label:'Amount ('+set_().currency+')',type:'number',min:1,req:1},{k:'date',label:'Date',type:'date',req:1},{k:'method',label:'Method',options:[['Cash','Cash'],['Bank','Bank'],['Mobile money','Mobile money'],['Cheque','Cheque']]},{k:'ref',label:'Receipt no.'}],{studentId:sid||'',date:TODAY,amount:s?Math.max(0,(+s.fee||0)-paid(s.id))||'':'',ref:'RC'+(5000+Object.keys(S.payments).length+1)},o=>{delete o.asg;put('payments',{...o,amount:+o.amount,id:uid('p')});toast('Payment recorded')})}
-function editSettings(){const s=set_();openForm('School settings',[{k:'name',label:'School name',req:1,full:1},{k:'term',label:'Current term',req:1},{k:'currency',label:'Currency',req:1},{k:'subjects',label:'Subjects, separated by commas',full:1}],s,o=>{delete o.asg;put('settings',{...o,id:'school'})})}
+function editSettings(){const s=set_();openForm('School settings',[{k:'name',label:'School name',req:1,full:1},{k:'term',label:'Current term',req:1},{k:'currency',label:'Currency',req:1},{k:'subjects',label:'Subjects, separated by commas',full:1},{k:'address',label:'Address or motto (on report cards)',full:1},{k:'head',label:"Head teacher's name"},{k:'termStart',label:'Term opened',type:'date'},{k:'termEnd',label:'Term closes',type:'date'},{k:'nextTerm',label:'Next term begins',type:'date'}],s,o=>{delete o.asg;put('settings',{...o,id:'school'})})}
 function profile(sid){
   const s=S.students[sid];if(!s)return;const term=set_().term;const b=(+s.fee||0)-paid(sid);const r=attRate(new Set([sid]),schoolDays(TODAY,20));
   const res=results(term,s.classId).rows.find(x=>x.s.id===sid);const pays=Object.values(S.payments).filter(p=>p.studentId===sid);
@@ -387,12 +479,7 @@ function profile(sid){
 
 /* ---------- downloads ---------- */
 const csvOf=rows=>'﻿'+rows.map(r=>r.map(v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\r\n');
-async function download(name,rows){
-  const csv=csvOf(rows);
-  try{const d=await window.claude?.use?.('downloads');if(d){await d.save({filename:name,data:csv});return}}catch(e){if(db){toast('Download cancelled');return}}
-  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=name;document.body.appendChild(a);a.click();a.remove();return}catch(e){}
-  try{await navigator.clipboard.writeText(csv);toast('Copied as CSV')}catch(e){toast('Could not download here')}
-}
+const download=(name,rows)=>saveFile(name,new Blob([csvOf(rows)],{type:'text/csv'}));
 const fileTag=s=>String(s).replace(/[^A-Za-z0-9]+/g,'-');
 function dlBroad(){const subs=subjects(),term=st.rterm||set_().term;const {rows}=results(term,st.rcls);
   download('results-'+fileTag(term)+(st.rcls?'-'+fileTag(S.classes[st.rcls].name):'')+'.csv',[['Class','Position','Out of','Adm no','Name','Gender',...subs,'Total','Subjects','Mean','Grade'],...rows.map(r=>[S.classes[r.s.classId]?.name||'',r.pos??'',r.of??'',r.s.adm,sname(r.s),r.s.gender,...subs.map(s=>r.sc[s]??''),r.n?r.tot:'',r.n,r.mean==null?'':r.mean.toFixed(1),letter(r.mean)])])}
@@ -403,6 +490,7 @@ function exportStu(){download('students-'+TODAY+'.csv',[['Admission no','First n
 
 /* ---------- actions ---------- */
 let inked='';
+function rcStep(n){const ss=results(st.rcterm,st.rccls).rows.map(r=>r.s);const i=ss.findIndex(s=>s.id===st.rcsid);const nx=ss[i+n];if(nx){st.rcsid=nx.id;render()}}
 function cycle(date,cid,sid){const a=att(date,cid)||{id:date+'_'+cid,date,classId:cid,marks:{}};const nx={undefined:'P',P:'L',L:'A',A:'P'}[(a.marks||{})[sid]];put('attendance',{...a,marks:{...a.marks,[sid]:nx}});inked=`${date}|${cid}|${sid}`}
 let tUndo=null,tTimer=0;
 function toast(msg,act,fn){$('#toastMsg').textContent=msg;const b=$('#toastAct');b.textContent=act||'';b.style.display=act?'':'none';tUndo=fn||null;$('#toast').classList.add('on');clearTimeout(tTimer);tTimer=setTimeout(()=>$('#toast').classList.remove('on'),act?7000:3000)}
@@ -410,10 +498,11 @@ $('#toastAct').addEventListener('click',()=>{tUndo&&tUndo();$('#toast').classLis
 async function sendReq(){const tid=$('#reqT')?.value;if(!tid)return;const r={id:myId,teacherId:tid,at:Date.now()};S.access[myId]=r;render();try{await db.collection('access').doc(myId).set(r);toast('Request sent')}catch(e){delete S.access[myId];render();toast('Could not send. Ask the administrator to share this page with you as a Contributor.')}}
 
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-act],[data-mark],[data-stu],[data-pay],[data-edit],[data-cls],[data-tch],[data-delpay],[data-pair],[data-approve],[data-decline],[data-unlink]');if(!t)return;
+  const t=e.target.closest('[data-act],[data-mark],[data-stu],[data-pay],[data-edit],[data-cls],[data-tch],[data-delpay],[data-pair],[data-approve],[data-decline],[data-unlink],[data-rstu]');if(!t)return;
   const d=t.dataset;
   if(d.mark){const [a,b,c]=d.mark.split('|');cycle(a,b,c);return}
   if(d.pair){st.mpair=d.pair;render();return}
+  if(d.rstu){st.rcsid=d.rstu;render();return}
   if(d.approve){const r=S.access[d.approve];const tc=r&&S.teachers[r.teacherId];if(tc){Object.values(S.teachers).forEach(x=>{if(x.uid===r.id&&x.id!==tc.id)put('teachers',{...x,uid:''})});put('teachers',{...tc,uid:r.id});toast(tc.name+' can now sign in')}del('access',d.approve);return}
   if(d.decline){del('access',d.decline);toast('Request declined');return}
   if(d.unlink){const tc=S.teachers[d.unlink];dlg.close();put('teachers',{...tc,uid:''});toast('Login removed','Undo',()=>put('teachers',tc));return}
@@ -424,7 +513,7 @@ document.addEventListener('click',e=>{
   if(d.cls){editClass(S.classes[d.cls]);return}
   if(d.tch){editTeacher(S.teachers[d.tch]);return}
   if(d.delpay){const old=del('payments',d.delpay);toast('Payment deleted','Undo',()=>put('payments',old));return}
-  ({sample:loadSample,addStu:()=>editStudent(),addClass:()=>editClass(),addTch:()=>editTeacher(),addPay:()=>addPayment(''),settings:editSettings,exportStu,dlBroad,dlSubj,sendReq,dlgClose:()=>dlg.close(),dlgDel:()=>{dlg.close();onSave&&onSave.del&&onSave.del()},today:()=>{st.date=TODAY;render()},
+  ({sample:loadSample,addStu:()=>editStudent(),addClass:()=>editClass(),addTch:()=>editTeacher(),addPay:()=>addPayment(''),settings:editSettings,exportStu,dlBroad,dlSubj,sendReq,rcOne,rcClass,rcZip,rcPrev:()=>rcStep(-1),rcNext:()=>rcStep(1),dlgClose:()=>dlg.close(),dlgDel:()=>{dlg.close();onSave&&onSave.del&&onSave.del()},today:()=>{st.date=TODAY;render()},
     allPresent:()=>{const a=att(st.date,st.cls)||{id:st.date+'_'+st.cls,date:st.date,classId:st.cls,marks:{}};const m={...a.marks};studentsIn(st.cls).forEach(s=>{if(!m[s.id])m[s.id]='P'});put('attendance',{...a,marks:m});toast('Unmarked students set to present')}})[d.act]?.();
 });
 document.addEventListener('change',e=>{const t=e.target;
@@ -432,6 +521,8 @@ document.addEventListener('change',e=>{const t=e.target;
   else if(t.id==='aDate'&&t.value){st.date=t.value>TODAY?TODAY:t.value;render()}
   else if(t.id==='fcls'){st.fcls=t.value;render()}
   else if(t.id==='mCls'){st.mpair=t.value+'|'+st.mpair.split('|')[1];render()}else if(t.id==='mSub'){st.mpair=st.mpair.split('|')[0]+'|'+t.value;render()}else if(t.id==='mTerm'){st.mterm=t.value;render()}
+  else if(t.id==='rcTerm'){st.rcterm=t.value;render()}else if(t.id==='rcCls'){st.rccls=t.value;render()}
+  else if(t.dataset.rem){const k=remKey(st.rcterm,st.rcsid);const cur={...(S.remarks[k]||{id:k,term:st.rcterm,studentId:st.rcsid})};const v=t.value.trim();if(v)cur[t.dataset.rem]=v;else delete cur[t.dataset.rem];put('remarks',cur)}
   else if(t.id==='rTerm'){st.rterm=t.value;render()}else if(t.id==='rCls'){st.rcls=t.value;render()}
   else if(t.dataset.score){
     const [cid,sub]=st.mpair.split('|');const term=st.mterm;const r=sheetFor(cid,sub,term);
@@ -445,8 +536,8 @@ document.addEventListener('input',e=>{if(e.target.id==='q'){st.q=e.target.value;
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset?.score){e.preventDefault();const all=[...document.querySelectorAll('[data-score]')];const n=all[all.indexOf(e.target)+1];e.target.blur();const id=n?.id;if(id)setTimeout(()=>document.getElementById(id)?.focus(),0)}});
 
 /* ---------- render ---------- */
-const VIEWS={overview:['Overview',vOverview],students:['Students',vStudents],attendance:['Attendance',vAttendance],marks:['Marks',vMarks],results:['Results',vResults],fees:['Fees',vFees],staff:['Staff & classes',vStaff],access:['Connect login',vAccess]};
-const TABS={admin:['overview','students','attendance','marks','results','fees','staff'],teacher:['marks','attendance'],pending:['access']};
+const VIEWS={overview:['Overview',vOverview],students:['Students',vStudents],attendance:['Attendance',vAttendance],marks:['Marks',vMarks],results:['Results',vResults],reports:['Report cards',vReports],fees:['Fees',vFees],staff:['Staff & classes',vStaff],access:['Connect login',vAccess]};
+const TABS={admin:['overview','students','attendance','marks','results','reports','fees','staff'],teacher:['marks','attendance'],pending:['access']};
 async function fillNames(){if(!user)return;const els=[...document.querySelectorAll('[data-uid]')];if(!els.length)return;const ps=await user.profiles([...new Set(els.map(e=>e.dataset.uid))]);els.forEach(e=>{e.textContent=ps[e.dataset.uid]?.name||'A Claude user'})}
 function render(){
   const s=set_(),rl=role(),tabs=TABS[rl];
@@ -483,7 +574,7 @@ function watch(col,ref,one){ref.onSnapshot(snap=>{
   live=true;clearTimeout(fallback);render();
   setTimeout(()=>{if(BASE.some(c=>!loaded.has(c))){BASE.forEach(c=>loaded.add(c));toast('Some records are slow to load');render()}},10000);
   BASE.forEach(c=>watch(c,db.collection(c)));
-  if(isAdmin){watch('payments',db.collection('payments'));watch('access',db.collection('access'))}
+  if(isAdmin){watch('payments',db.collection('payments'));watch('remarks',db.collection('remarks'));watch('access',db.collection('access'))}
   else if(myId)watch('access',db.collection('access').doc(myId),true);
   watchSheets();
 })();

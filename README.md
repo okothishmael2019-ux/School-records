@@ -9,6 +9,7 @@ A school data management app in a single HTML file. No server, build step or ins
 - **Attendance:** take the register for any class and day (present, late, absent), or mark everyone present at once.
 - **Marks:** mark sheets by class, subject and term, with letter grades (A 80+, B 70+, C 60+, D 50+, E below 50).
 - **Results:** a broadsheet with class positions, subject means, grade spreads and which mark sheets are in, downloadable as CSV for Excel.
+- **Report cards:** one-page PDF report cards per student with marks, grades, class position, attendance and remarks; download one, a whole class in one PDF, or separate PDFs in a ZIP.
 - **Fees:** billed, paid and outstanding amounts, recording payments with receipt numbers, and a payments log.
 - **Staff & classes:** teachers, classes, rooms and school settings (name, term, currency, subjects).
 
