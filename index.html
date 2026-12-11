@@ -4,8 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Miles Solutions</title>
-<script src="https://unpkg.com/jsqr@1.4.0/dist/jsQR.js"></script>
-<script src="https://unpkg.com/qrcode@1.5.3/build/qrcode.min.js"></script>
 <meta name="claude:search" content="A school data management app where each teacher signs in, sees only the classes and subjects assigned to them and enters marks, while the administrator manages students, attendance registers, fees and staff, and analyses term results on the Kenyan CBE scale (performance levels EE, ME, AE, BE for Grades 1–6, and EE1 to BE2 for Junior School) with learning area means and level spreads, downloads them as spreadsheets, prints PDF report cards for parents, and builds a clash-free CBE timetable with a master timetable and a personal timetable for each teacher. Keeps records across school years with termly fee billing, end-of-year promotion, and staff positions such as HOI, Deputy HOI and Senior Teacher. It looks like an exercise book with ruled lines, a red margin and hand-written register marks. Also called a school management system, gradebook, mark entry or results broadsheet.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;700&family=Caveat:wght@700&display=swap" rel="stylesheet">
@@ -886,21 +884,8 @@ document.addEventListener('change',e=>{const t=e.target;
 document.addEventListener('input',e=>{if(e.target.id==='q'){st.q=e.target.value;render()}});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset?.score){e.preventDefault();const all=[...document.querySelectorAll('[data-score]')];const n=all[all.indexOf(e.target)+1];e.target.blur();const id=n?.id;if(id)setTimeout(()=>document.getElementById(id)?.focus(),0)}});
 
-/* QR code scanning for staff clocking */
-let scannerStream=null,scanVideo=null;
-async function startQRScan(){
-  const status=document.getElementById('cameraStatus');
-  try{status.innerHTML='✓ Camera access granted. Starting camera...';status.style.borderLeftColor='var(--blue)';
-    scannerStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:400},height:{ideal:300}}});
-    const cv=document.querySelector('[data-scan="cv"]');if(!cv)return;scanVideo=document.createElement('video');scanVideo.setAttribute('playsinline','');scanVideo.setAttribute('autoplay','');scanVideo.setAttribute('muted','');
-    scanVideo.srcObject=scannerStream;status.innerHTML='✓ Camera ready. Point at QR code...';
-    scanVideo.onloadedmetadata=()=>{scanVideo.play();scanLoop()};cv.style.display='block'}
-  catch(e){const msg=e.name+': '+e.message;status.innerHTML='✗ Camera failed<br>'+esc(msg)+'<br><br><b>Try:</b><br>1. Refresh page<br>2. Grant camera permission<br>3. Use Chrome/Firefox';status.style.borderLeftColor='var(--red)';toast('Camera error: '+e.name)}}
-function scanLoop(){if(!scannerStream||!scanVideo)return;const cv=document.querySelector('[data-scan="cv"]');if(!cv)return;
-  try{const ctx=cv.getContext('2d');ctx.drawImage(scanVideo,0,0,cv.width,cv.height);const imgData=ctx.getImageData(0,0,cv.width,cv.height);const code=jsQR(imgData.data,cv.width,cv.height);if(code&&code.data){stopQRScan();processClock(code.data)}else setTimeout(scanLoop,100)}
-  catch(e){setTimeout(scanLoop,100)}}
-function stopQRScan(){if(scannerStream){scannerStream.getTracks().forEach(t=>t.stop());scannerStream=null}if(scanVideo){scanVideo.srcObject=null;scanVideo=null}const cv=document.querySelector('[data-scan="cv"]');if(cv)cv.style.display='none'}
-async function processClock(data){if(data!=='clock-in-out')return;let tid=myTeacher()?.id;if(!tid&&isAdmin){tid='admin_'+myId}if(!tid){toast('You are not linked to a teacher. Ask admin to approve your login request.');return}
+/* GPS-verified staff clocking (no camera needed) */
+async function processClock(){let tid=myTeacher()?.id;if(!tid&&isAdmin){tid='admin_'+myId}if(!tid){toast('You are not linked to a teacher. Ask admin to approve your login request.');return}
   const s=set_();const lat=+s.clockGPSLat,lng=+s.clockGPSLng;if(!lat||!lng||isNaN(lat)||isNaN(lng)){toast('School GPS location not set. Ask administrator to add it in Staff & classes settings.');return}
   try{const pos=await new Promise((resolve,reject)=>{navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:10000})});
     const dist=gpsDistance(pos.coords.latitude,pos.coords.longitude,lat,lng);if(dist>200){toast('You are '+Math.round(dist)+'m away from school. Clock in must be at school.');return}
@@ -908,18 +893,16 @@ async function processClock(data){if(data!=='clock-in-out')return;let tid=myTeac
     const id=uid('clock');const ev={id,date:today,at:time,type,teacherId:tid,lat:pos.coords.latitude,lng:pos.coords.longitude};put('clocking',ev);toast('Clocked '+type+' at '+new Date(time).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}))
   }catch(e){toast('Location access denied or unavailable. Enable location permission and try again.')}}
 function gpsDistance(lat1,lon1,lat2,lon2){const R=6371e3;const φ1=lat1*Math.PI/180,φ2=lat2*Math.PI/180;const Δφ=(lat2-lat1)*Math.PI/180,Δλ=(lon2-lon1)*Math.PI/180;const a=Math.sin(Δφ/2)*Math.sin(Δφ/2)+Math.cos(φ1)*Math.cos(φ2)*Math.sin(Δλ/2)*Math.sin(Δλ/2);const c=2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));return R*c}
-document.addEventListener('click',e=>{if(e.target.dataset?.act==='dlgQR'){e.preventDefault();downloadQRCode()}else if(e.target.dataset?.act==='scanQR'){e.preventDefault();form.innerHTML='<h3>Scan QR Code</h3><p class="lede">Point your camera at the QR code at the school gate.</p><div style="border:1px solid var(--rule);border-radius:8px;padding:12px;background:var(--soft);margin:12px 0"><p style="margin:0 0 8px;font-size:13px;color:var(--mute)"><b>Camera Status:</b></p><div id="cameraStatus" style="font-size:13px;padding:8px;background:var(--paper);border-radius:6px;border-left:3px solid var(--yel)">Requesting camera access...</div></div><canvas data-scan="cv" width="400" height="300" style="border:1px solid var(--rule);border-radius:8px;width:100%;max-width:400px;display:none;margin:12px 0;background:var(--soft)"></canvas><div class="acts"><button class="btn ghost" data-act="dlgClose">Cancel</button></div>';dlg.showModal();startQRScan()}});
+document.addEventListener('click',e=>{if(e.target.dataset?.act==='clockNow'){e.preventDefault();processClock()}});
 
-function downloadQRCode(){const cv=document.createElement('canvas');QRCode.toCanvas(cv,'clock-in-out',{width:400,margin:2,color:{dark:'#000',light:'#fff'}},e=>{if(e)return toast('Could not generate QR code');const link=document.createElement('a');link.href=cv.toDataURL('image/png');link.download='School-Clock-QR-Code.png';document.body.appendChild(link);link.click();link.remove();toast('QR code downloaded! Print and place at school gate.')});const dlg=document.querySelector('dialog');if(dlg)dlg.close()}
 function vClocking(){
   const logs=Object.values(S.clocking||{}).sort((a,b)=>(b.at||0)-(a.at||0));
   const today=ymd(new Date());const todayLogs=logs.filter(l=>ymd(parseYmd(l.date))===today);
   const summary={};Object.values(S.teachers).forEach(t=>{const ins=todayLogs.filter(l=>l.teacherId===t.id&&l.type==='in');const outs=todayLogs.filter(l=>l.teacherId===t.id&&l.type==='out');summary[t.id]={name:t.name,in:ins.length?ins[0]:null,out:outs.length?outs[outs.length-1]:null}});
   const fmtT=d=>new Date(d).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});
   const myT=myTeacher();const myS=summary[myT?.id];const showClock=myT||isAdmin;const clockFor=myT||S.teachers[Object.keys(S.teachers)[0]];
-  return `<h2>Staff Clocking</h2><p class="lede">Scan the QR code at the school gate to clock in and out. Your phone's location must be at school.</p>
-  ${isAdmin?`<div class="panel" style="margin:0 0 18px"><h3>Setup</h3><p class="note" style="margin:0 0 10px">1. Download the QR code below and print it<br>2. Place it at your school gate<br>3. Teachers scan to clock in/out</p><div class="acts"><button class="btn pri" data-act="dlgQR">Generate & Download QR Code</button></div></div>`:``}
-  ${showClock?`<div class="panel" style="margin:0 0 18px"><h3>${isAdmin&&!myT?'Your clocking as admin':'Your clocking today'}</h3><div class="rows"><div class="rowm"><span>${esc(myT?.name||'(Admin)')}</span><div style="text-align:right"><span style="font-size:14px">${myS?.in?esc(fmtT(myS.in.at))+' – '+(myS.out?esc(fmtT(myS.out.at)):'not clocked out'):'No clock in yet'}</span>${myS?.in&&myS?.out?`<div class="note" style="margin-top:4px">${Math.round((myS.out.at-myS.in.at)/36e5*10)/10} hours</div>`:''}}</div></div></div><div class="acts"><button class="btn pri" data-act="scanQR">Scan QR Code to Clock</button></div></div>`:``}
+  return `<h2>Staff Clocking</h2><p class="lede">Tap the button below to clock in and out. Your phone's location must be at school.</p>
+  ${showClock?`<div class="panel" style="margin:0 0 18px"><h3>${isAdmin&&!myT?'Your clocking as admin':'Your clocking today'}</h3><div class="rows"><div class="rowm"><span>${esc(myT?.name||'(Admin)')}</span><div style="text-align:right"><span style="font-size:14px">${myS?.in?esc(fmtT(myS.in.at))+' – '+(myS.out?esc(fmtT(myS.out.at)):'not clocked out'):'No clock in yet'}</span>${myS?.in&&myS?.out?`<div class="note" style="margin-top:4px">${Math.round((myS.out.at-myS.in.at)/36e5*10)/10} hours</div>`:''}}</div></div></div><div class="acts"><button class="btn pri" data-act="clockNow">${myS?.in&&!myS?.out?'Clock Out':'Clock In'}</button></div></div>`:``}
   ${can('staff')?`<div class="panel"><h3>Today's summary (${todayLogs.length} events)</h3><div class="rows">${Object.entries(summary).map(([tid,s])=>{const h=s.out?Math.round((s.out.at-s.in.at)/36e5*10)/10:null;return `<div class="rowm"><span>${esc(s.name)}</span><span class="v" style="text-align:right">${s.in?esc(fmtT(s.in.at))+' – '+(s.out?esc(fmtT(s.out.at)):'—'):'—'}<div class="note" style="margin-top:4px">${h?h+' h':'Not clocked in'}</div></span></div>`}).join('')}</div></div>`:''}
   ${can('staff')?`<div class="panel"><h3>All clock events</h3><div class="tw"><table class="t stack"><thead><tr><th>Date</th><th>Time</th><th>Staff</th><th>Type</th><th>Distance</th></tr></thead><tbody>${logs.slice(0,100).map(l=>{const d=l.lat&&l.lng?gpsDistance(l.lat,l.lng,+set_().clockGPSLat,+set_().clockGPSLng):-1;return `<tr><td data-l="Date">${esc(l.date)}</td><td data-l="Time">${esc(fmtT(l.at))}</td><td data-l="Staff">${esc(S.teachers[l.teacherId]?.name||'Unknown')}</td><td data-l="Type"><span class="tag ${l.type==='in'?'':'owe'}">${l.type==='in'?'Clock in':'Clock out'}</span></td><td data-l="Distance" class="r">${d<0?'–':Math.round(d)+'m'}</td></tr>`}).join('')}</tbody></table></div>${logs.length>100?`<p class="note">Showing latest 100 of ${logs.length} events.</p>`:''}</div>`:''}`;}
 
