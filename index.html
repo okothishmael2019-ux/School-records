@@ -91,6 +91,7 @@ dialog::backdrop{background:#0b0e1699}
 .acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:16px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--band);color:#fff;padding:10px 12px 10px 16px;border-radius:10px;display:none;gap:12px;align-items:center;z-index:9;max-width:92vw}
 .toast.on{display:flex}
+.hist summary{cursor:pointer;font-weight:700;min-height:32px}.hist[open] summary{margin-bottom:10px}
 .perm{font-size:.92em}.perm td,.perm th{padding:8px 5px}.perm td.c,.perm th.c{text-align:center;white-space:normal}.perm input{width:20px;height:20px;accent-color:var(--blue,#2f5fd0)}.ed{color:var(--yel)}
 .toast button{background:none;border:0;color:#9fc0ff;font-weight:700;cursor:pointer;min-height:36px}
 .dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;font-size:15px;margin:0 0 14px}
@@ -182,7 +183,9 @@ const parseYmd=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,
 const TODAY=ymd(new Date());
 const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const BASE=['settings','classes','teachers','students','attendance'];
-const COLS=[...BASE,'payments','access','sheets','remarks','timetable','bills'];
+const COLS=[...BASE,'payments','access','sheets','remarks','timetable','bills','contacts'];
+/* guardian contacts and fees live in 'contacts', which only administrators can read */
+const PRIV=['guardian','phone','fee'];const pickPriv=o=>{const x={};PRIV.forEach(k=>{if(o&&o[k]!==undefined)x[k]=o[k]});return x};const stripPriv=o=>{const x={...o};PRIV.forEach(k=>delete x[k]);return x};
 const S={};COLS.forEach(c=>S[c]={});
 const DEF={name:'School records',currency:'KES',term:'Term 1',year:TODAY.slice(0,4),subjectsL:'English Activities, Kiswahili Activities, Mathematical Activities, Indigenous Language Activities, Environmental Activities, Creative Activities, Religious Education Activities',subjects:'English, Kiswahili, Mathematics, Science & Technology, Agriculture & Nutrition, Social Studies, Creative Arts, Religious Education',subjectsJ:'English, Kiswahili, Mathematics, Integrated Science, Pre-Technical Studies, Social Studies, Agriculture & Nutrition, Creative Arts & Sports, Religious Education',bandsP:'75, 41, 21',bandsJ:'90, 75, 58, 41, 31, 21, 11',posOnReport:'no',address:'',head:'',termStart:'',termEnd:'',nextTerm:''};
 const st={view:'',cls:'',date:TODAY,q:'',fcls:'',mpair:'',mterm:'',rterm:'',rcls:'',rcterm:'',rccls:'',rcsid:'',ttv:'',ttc:'',ttt:'',ttd:0,ttsel:''};
@@ -272,8 +275,10 @@ const termMean=(term,sids)=>{const {rows}=results(term,'');const v=rows.filter(r
 /* ---------- storage ---------- */
 const LS='school-records-v1';
 function persist(){if(db)return;try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}}
-function put(col,obj){S[col][obj.id]={...obj};render();persist();if(db)db.collection(col).doc(obj.id).set(obj).catch(e=>toast('Not saved: '+(e&&e.message||'error')))}
-function del(col,id){const old=S[col][id];delete S[col][id];render();persist();if(db)db.collection(col).doc(id).delete().catch(e=>toast('Not deleted: '+(e&&e.message||'error')));return old}
+function put(col,obj){S[col][obj.id]={...obj};render();persist();if(!db)return;const bad=e=>toast('Not saved: '+(e&&e.message||'error'));
+  if(col==='students'){const c={id:obj.id,...pickPriv(obj)},o=S.contacts[obj.id];if(!o||PRIV.some(k=>o[k]!==c[k])){S.contacts[obj.id]=c;db.collection('contacts').doc(obj.id).set(c).catch(bad)}db.collection(col).doc(obj.id).set(stripPriv(obj)).catch(bad);return}
+  db.collection(col).doc(obj.id).set(obj).catch(bad)}
+function del(col,id){const old=S[col][id];delete S[col][id];render();persist();if(db){db.collection(col).doc(id).delete().catch(e=>toast('Not deleted: '+(e&&e.message||'error')));if(col==='students'&&S.contacts[id]){delete S.contacts[id];db.collection('contacts').doc(id).delete().catch(()=>{})}}return old}
 const wq={},wbusy={};
 function saveSheet(owner,sheet){
   S.sheets[owner+'|'+sheet.id]=sheet;persist();render();if(!db)return;
@@ -304,7 +309,7 @@ async function loadSample(){
   const data=sample(myId);
   if(!db){COLS.forEach(c=>S[c]=data[c]||{});persist();render();return}
   toast('Saving sample records…');const all=[];['settings','teachers','classes','students','attendance','payments','bills'].forEach(c=>Object.values(data[c]).forEach(o=>all.push(['c',c,o])));Object.entries(data.sheets).forEach(([k,o])=>all.push(['s',k,o]));
-  for(let i=0;i<all.length;i+=12){await Promise.all(all.slice(i,i+12).map(([t,c,o])=>{if(t==='s'){S.sheets[c]=o;return db.collection('marks/'+myId+'/sheets').doc(o.id).set(o)}S[c][o.id]=o;return db.collection(c).doc(o.id).set(o)}));toast('Saving sample records… '+Math.min(i+12,all.length)+' of '+all.length)}
+  for(let i=0;i<all.length;i+=12){await Promise.all(all.slice(i,i+12).map(([t,c,o])=>{if(t==='s'){S.sheets[c]=o;return db.collection('marks/'+myId+'/sheets').doc(o.id).set(o)}S[c][o.id]=o;if(c==='students'){S.contacts[o.id]={id:o.id,...pickPriv(o)};return Promise.all([db.collection('contacts').doc(o.id).set(S.contacts[o.id]),db.collection(c).doc(o.id).set(stripPriv(o))])}return db.collection(c).doc(o.id).set(o)}));toast('Saving sample records… '+Math.min(i+12,all.length)+' of '+all.length)}
   render();toast('Sample records saved')
 }
 function migrateLocal(d){
@@ -336,7 +341,8 @@ function vOverview(){
   const avg=termMean(term);const c=S.classes[st.cls];const tch=c&&S.teachers[c.teacherId];
   const owing=stu.map(s=>({s,b:owed(s.id)})).filter(x=>x.b>0).sort((a,b)=>b.b-a.b);
   const reqs=Object.keys(S.access).length;
-  return `<h2>This week at a glance</h2><p class="lede">${esc(parseYmd(TODAY).toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long',year:'numeric'}))}.${reqs&&can('staff')?` <a href="#staff">${reqs} teacher login request${reqs>1?'s':''} waiting</a>.`:''}</p>
+  const lb=set_().lastBackup,bd=lb?Math.round((parseYmd(TODAY)-parseYmd(lb))/864e5):null;const nudge=(me?.isOwner||!live)&&Object.keys(S.students).length&&(bd==null||bd>=7)?`<div class="panel" style="margin:0 0 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span style="flex:1">${bd==null?'You have not backed up your records yet.':`Your last backup was ${bd} days ago.`} Keep a copy safe in case this account ever ends.</span><button class="btn pri" data-act="backupAll">Back up everything</button></div>`:'';
+  return `${nudge}<h2>This week at a glance</h2><p class="lede">${esc(parseYmd(TODAY).toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long',year:'numeric'}))}.${reqs&&can('staff')?` <a href="#staff">${reqs} teacher login request${reqs>1?'s':''} waiting</a>.`:''}</p>
   <div class="grid2"><section class="book"><div class="head"><div><h3 style="margin:0">${esc(c?c.name:'Register')}</h3><span class="note" style="margin:0">${esc(tch?tch.name:'No class teacher')}${c&&c.room?' · '+esc(c.room):''}</span></div><select id="ovCls" aria-label="Class">${classOpts(st.cls)}</select></div>${register(st.cls,days)}${regKey}</section>
   <div><div class="figs"><div class="fig"><b>${stu.length}</b><span>students in ${cl.length} classes</span></div><div class="fig"><b>${todayMarks.length?pct(todayMarks.filter(m=>m!=='A').length/todayMarks.length):'–'}</b><span>${todayMarks.length?'in today, '+todayMarks.length+' marked':'no register taken today'}</span></div>${can('fees')?`<div class="fig"><b>${bil?pct(coll/bil):'–'}</b><span>of fees collected</span></div>`:''}${can('results')?`<div class="fig"><b>${avg==null?'–':Math.round(avg)}</b><span>average mark, ${esc(term)}</span></div>`:''}</div>
   <div class="panel"><h3>By class</h3><div class="rows">${cl.map(k=>{const ids=new Set(studentsIn(k.id).map(s=>s.id));const r=attRate(ids,days),g=termMean(term,ids);return `<div class="rowm"><span>${esc(k.name)}</span><div class="meter" title="Attendance this week"><i style="width:${r==null?0:r*100}%"></i></div><span class="v">${pct(r)} in${can('results')?` · avg ${g==null?'–':Math.round(g)}`:''}</span></div>`}).join('')||'<p class="note">No classes yet.</p>'}</div><p class="note">Bars show attendance over the last five school days.</p></div>
@@ -347,8 +353,8 @@ function vStudents(){
   if(!classes().length&&!Object.keys(S.students).length)return emptyState();
   const FE=can('fees');const q=st.q.toLowerCase();const list=(st.fcls==='__left'?Object.values(S.students).filter(x=>x.status==='left').sort(byName):studentsIn(st.fcls)).filter(s=>!q||(sname(s)+' '+s.adm+' '+s.guardian).toLowerCase().includes(q));
   return `<h2>Students</h2><p class="lede">${Object.keys(S.students).length} enrolled.${isAdmin?' Select a student for their full record.':''}</p>
-  <div class="bar"><label>Search<input id="q" type="search" value="${esc(st.q)}" placeholder="Name, admission no., guardian"></label><label>Class<select id="fcls">${classOpts(st.fcls,true)}<option value="__left"${st.fcls==='__left'?' selected':''}>Former learners</option></select></label>${isAdmin?'<button class="btn pri" data-act="addStu">Add student</button><button class="btn" data-act="exportStu">Download list</button>':''}</div>
-  <div class="tw"><table class="t stack"><thead><tr><th>Adm. no.</th><th>Name</th><th>Class</th><th>Guardian</th><th>Phone</th><th class="r">Attendance</th>${FE?'<th class="r">Balance</th>':''}</tr></thead><tbody>${list.map(s=>{const b=owed(s.id);const r=attRate(new Set([s.id]),schoolDays(TODAY,20));return `<tr${isAdmin?` class="click" data-stu="${esc(s.id)}"`:''}><td data-l="Adm. no.">${esc(s.adm)}</td><td data-l="Name"><b>${esc(sname(s))}</b></td><td data-l="Class">${s.status==='left'?'Left '+esc(s.leftYear||''):esc(S.classes[s.classId]?.name||'–')}</td><td data-l="Guardian">${esc(s.guardian)}</td><td data-l="Phone" style="white-space:nowrap">${esc(s.phone)}</td><td data-l="Attendance" class="r">${pct(r)}</td>${FE?`<td data-l="Balance" class="r">${b>0?`<span class="tag owe">${esc(money(b))}</span>`:'<span class="tag">Paid</span>'}</td>`:''}</tr>`}).join('')||`<tr><td colspan="7" class="empty">No students match.</td></tr>`}</tbody></table></div>`;
+  <div class="bar"><label>Search<input id="q" type="search" value="${esc(st.q)}" placeholder="${isAdmin?'Name, admission no., guardian':'Name or admission no.'}"></label><label>Class<select id="fcls">${classOpts(st.fcls,true)}<option value="__left"${st.fcls==='__left'?' selected':''}>Former learners</option></select></label>${isAdmin?'<button class="btn pri" data-act="addStu">Add student</button><button class="btn" data-act="exportStu">Download list</button>':''}</div>
+  <div class="tw"><table class="t stack"><thead><tr><th>Adm. no.</th><th>Name</th><th>Class</th>${isAdmin?'<th>Guardian</th><th>Phone</th>':''}<th class="r">Attendance</th>${FE?'<th class="r">Balance</th>':''}</tr></thead><tbody>${list.map(s=>{const b=owed(s.id);const r=attRate(new Set([s.id]),schoolDays(TODAY,20));return `<tr${isAdmin?` class="click" data-stu="${esc(s.id)}"`:''}><td data-l="Adm. no.">${esc(s.adm)}</td><td data-l="Name"><b>${esc(sname(s))}</b></td><td data-l="Class">${s.status==='left'?'Left '+esc(s.leftYear||''):esc(S.classes[s.classId]?.name||'–')}</td>${isAdmin?`<td data-l="Guardian">${esc(s.guardian)}</td><td data-l="Phone" style="white-space:nowrap">${esc(s.phone)}</td>`:''}<td data-l="Attendance" class="r">${pct(r)}</td>${FE?`<td data-l="Balance" class="r">${b>0?`<span class="tag owe">${esc(money(b))}</span>`:'<span class="tag">Paid</span>'}</td>`:''}</tr>`}).join('')||`<tr><td colspan="7" class="empty">No students match.</td></tr>`}</tbody></table></div>`;
 }
 
 function vAttendance(){
@@ -378,9 +384,14 @@ function vMarks(){
   <div class="panel" style="margin-top:0"><h3>${esc(sub)} · ${esc(S.classes[cid].name)} · ${esc(term)}</h3><div class="figs"><div class="fig"><b>${mean==null?'–':r1(mean)}</b><span>class mean %${ml?', '+ml.c:''}</span></div><div class="fig"><b>${sc.length}/${ss.length}</b><span>scores entered</span></div></div>
   <div class="rows" style="margin-top:14px">${LVS.map(L=>{const n=sc.filter(v=>mainL(lvl(v,cid))===L).length;return `<div class="rowm"><span>${L} <span class="note">${esc(LV[L].split(' ')[0])}</span></span><div class="meter${L==='BE'?' red':''}"><i style="width:${sc.length?n/sc.length*100:0}%"></i></div><span class="v">${n}</span></div>`}).join('')}</div>
   <p class="note">${stageName(cid)} scale: ${esc(bandText(cid))}.</p>
-  <p class="note">${adm?`Learning area teacher: ${esc(owner?.name||'not assigned')}. `:''}${sh?.updatedAt?'Last saved '+esc(new Date(sh.updatedAt).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}))+'.':'Nothing saved yet.'}</p></div></div>`;
+  <p class="note">${adm?`Learning area teacher: ${esc(owner?.name||'not assigned')}. `:''}${sh?.updatedAt?'Last saved '+esc(new Date(sh.updatedAt).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}))+'.':'Nothing saved yet.'}</p></div></div>${historyPanel(sh)}`;
 }
 
+function whoAmI(){if(!live)return 'You';const t=myTeacher();return t?t.name:(me?.name||'Administrator')}
+function logChange(sh,e){sh.log=[...(Array.isArray(sh.log)?sh.log:[]),{at:Date.now(),by:myId||'',who:whoAmI(),...e}].slice(-400)}
+function historyPanel(sh){const L=(Array.isArray(sh?.log)?sh.log:[]).slice().reverse();if(!L.length)return '<details class="panel hist"><summary>Change history</summary><p class="note">No changes recorded yet. Every score typed from now on is listed here with who changed it and when.</p></details>';
+  const f=v=>v==null?'blank':String(v);
+  return `<details class="panel hist"><summary>Change history (${L.length})</summary><div class="tw"><table class="t"><thead><tr><th>When</th><th>Learner</th><th>Change</th><th>By</th></tr></thead><tbody>${L.slice(0,80).map(e=>`<tr><td style="white-space:nowrap">${esc(new Date(e.at).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}))}</td><td>${e.out!=null?'<i>Whole sheet</i>':esc(S.students[e.sid]?sname(S.students[e.sid]):'Former learner')}</td><td>${e.out!=null?`Marked out of ${esc(f(e.out))} → ${esc(f(e.to))}`:`${esc(f(e.a))} → <b>${esc(f(e.b))}</b>`}</td><td>${esc(e.who||'')}</td></tr>`).join('')}</tbody></table></div>${L.length>80?`<p class="note">Showing the latest 80 of ${L.length} changes.</p>`:''}<p class="note">The latest 400 changes are kept with each mark sheet.</p></details>`}
 function vResults(){
   const cl=classes();if(!cl.length)return emptyState();if(!st.rterm)st.rterm=curTerm();
   if(st.rcls&&!S.classes[st.rcls])st.rcls='';
@@ -428,7 +439,8 @@ function vStaff(){
   <div class="tw"><table class="t stack"><thead><tr><th>Name</th><th>Position</th><th>Teaches</th><th>Phone</th>${live?'<th>Login</th>':''}</tr></thead><tbody>${Object.values(S.teachers).sort((a,b)=>(POSRANK[a.position||'']??4)-(POSRANK[b.position||'']??4)||a.name.localeCompare(b.name)).map(t=>{const a=asg(t);const subs=[...new Set(a.map(x=>x.split('|')[1]))];return `<tr class="click" data-tch="${esc(t.id)}"><td data-l="Name"><b>${esc(t.name)}</b></td><td data-l="Position">${t.position?`<span class="tag">${esc(posName(t))}</span>`:'Teacher'}</td><td data-l="Teaches">${a.length?esc(subs.join(', '))+` <span class="note">(${a.length} sheet${a.length>1?'s':''})</span>`:'<span class="note">Nothing assigned</span>'}</td><td data-l="Phone" style="white-space:nowrap">${esc(t.phone)}</td>${live?`<td data-l="Login">${login(t)}</td>`:''}</tr>`}).join('')||'<tr><td colspan="4" class="empty">No teachers yet.</td></tr>'}</tbody></table></div>
   <div class="bar" style="margin-top:22px"><h3 style="margin:0;flex:1">Classes</h3><button class="btn pri" data-act="addClass">Add class</button></div>
   <div class="tw"><table class="t stack"><thead><tr><th>Class</th><th>Class teacher</th><th>Room</th><th class="r">Students</th></tr></thead><tbody>${classes().map(c=>`<tr class="click" data-cls="${esc(c.id)}"><td data-l="Class"><b>${esc(c.name)}</b></td><td data-l="Class teacher">${esc(S.teachers[c.teacherId]?.name||'–')}</td><td data-l="Room">${esc(c.room)}</td><td data-l="Students" class="r">${studentsIn(c.id).length}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">No classes yet.</td></tr>'}</tbody></table></div></div>
-  <div style="min-width:0"><div class="panel" style="margin-top:0"><h3>School settings</h3><dl class="dl"><dt>Name</dt><dd>${esc(s.name)}</dd><dt>Current term</dt><dd><b>${esc(curTerm())}</b></dd><dt>Head teacher</dt><dd>${esc(headName()||'Not set')}</dd><dt>Currency</dt><dd>${esc(s.currency)}</dd></dl><div class="acts" style="justify-content:flex-start"><button class="btn" data-act="settings">Edit settings</button><button class="btn" data-act="nextTerm">${/3/.test(s.term)?'End the year':'Move to next term'}</button></div><p class="note">${/3/.test(s.term)?'Ending the year promotes learners to their next class and starts Term 1 '+(+s.year+1)+'.':'Past terms stay available in every term list.'}</p>${Object.keys(S.students).length?'':'<button class="btn pri" data-act="sample" style="margin-left:8px">Load sample school</button>'}</div>${permPanel()}</div></div>`;
+  <div style="min-width:0"><div class="panel" style="margin-top:0"><h3>School settings</h3><dl class="dl"><dt>Name</dt><dd>${esc(s.name)}</dd><dt>Current term</dt><dd><b>${esc(curTerm())}</b></dd><dt>Head teacher</dt><dd>${esc(headName()||'Not set')}</dd><dt>Currency</dt><dd>${esc(s.currency)}</dd></dl><div class="acts" style="justify-content:flex-start"><button class="btn" data-act="settings">Edit settings</button><button class="btn" data-act="nextTerm">${/3/.test(s.term)?'End the year':'Move to next term'}</button></div>${fullAccess()&&isAdmin?`<div style="border-top:1px solid var(--rule);margin-top:14px;padding-top:12px"><h3 style="margin:0 0 6px">Backup</h3><p class="note" style="margin:0 0 8px">${s.lastBackup?'Last backup: '+esc(fmtD(s.lastBackup))+'.':'No backup yet.'} Download one file holding every record, and keep copies off this account, for example on a flash disk or in email. Back up at least once a week.</p><div class="acts" style="justify-content:flex-start"><button class="btn pri" data-act="backupAll">Back up everything</button>${me?.isOwner||!live?'<button class="btn" data-act="restorePick">Restore from backup</button>':''}</div></div>`:''}
+  <p class="note">${/3/.test(s.term)?'Ending the year promotes learners to their next class and starts Term 1 '+(+s.year+1)+'.':'Past terms stay available in every term list.'}</p>${Object.keys(S.students).length?'':'<button class="btn pri" data-act="sample" style="margin-left:8px">Load sample school</button>'}</div>${permPanel()}</div></div>`;
 }
 
 function linkBanner(){const req=S.access[myId];const free=Object.values(S.teachers).filter(t=>!t.uid).sort((a,b)=>a.name.localeCompare(b.name));
@@ -438,6 +450,35 @@ function permPanel(){const ownr=me?.isOwner||!live;const P=[['HOI','HOI'],['DHOI
   <div class="scroll"><table class="t perm"><thead><tr><th></th>${P.map(([,l])=>`<th class="c">${esc(l)}</th>`).join('')}</tr></thead><tbody>${AREAS.map(([a,l,e])=>`<tr><td>${esc(l)}${e?' <span class="ed" title="Needs Editor sharing">★</span>':''}</td>${P.map(([k,pl])=>`<td class="c"><input type="checkbox" data-perm="${k}|${a}"${permsOf(k).includes(a)?' checked':''}${ownr?'':' disabled'} aria-label="${esc(pl)}: ${esc(l)}"></td>`).join('')}</tr>`).join('')}</tbody></table></div>
   <p class="note">★ Private records. A person sees these only if the page is shared with them as an <b>Editor</b>; for staff shared as Contributors these ticks are ignored. The other areas work for Contributors, view only.</p>
   <p class="note">For Editors, unticked areas are hidden from their screens, not locked: Editor access to the page still reaches all records. Share as Editor only with people you trust with everything. Editors see everything until they link their login to their staff name.</p></div>`}
+const BK_COLS=['settings','classes','teachers','students','attendance','payments','bills','remarks','timetable'];
+async function backupAll(){const data={};BK_COLS.forEach(c=>data[c]=S[c]);data.sheets=S.sheets;
+  const n=Object.keys(S.students).length,ms=Object.keys(S.sheets).length;
+  const json=JSON.stringify({app:'school-records',format:1,school:set_().name,savedAt:new Date().toISOString(),data});
+  const base='Backup '+set_().name+' '+TODAY;let ok=false;
+  try{const Z=await getZip();const z=new Z();z.file('backup.json',json);z.file('READ ME.txt','Backup of '+set_().name+', made '+new Date().toLocaleString()+'.\r\n'+n+' learners, '+ms+' mark sheets.\r\nKeep this file safe: it holds learners\' personal details. To restore, open the app, go to Staff & classes, choose "Restore from backup" and pick this file.\r\n');
+    ok=await saveFile(fileTag(base)+'.zip',await z.generateAsync({type:'blob',compression:'DEFLATE'}))}
+  catch(e){ok=await saveFile(fileTag(base)+'.json',new Blob([json],{type:'application/json'}))}
+  if(ok){put('settings',{...set_(),lastBackup:TODAY,id:'school'});toast(`Backup saved: ${n} learners, ${ms} mark sheets`)}}
+function restorePick(){const i=document.createElement('input');i.type='file';i.accept='.zip,.json';i.onchange=async()=>{const f=i.files[0];if(!f)return;
+  try{let txt;if(/\.zip$/i.test(f.name)){const Z=await getZip();const z=await Z.loadAsync(f);const e=z.file('backup.json');if(!e)throw new Error('no backup.json');txt=await e.async('string')}else txt=await f.text();
+    const b=JSON.parse(txt);if(b.app!=='school-records'||!b.data)throw new Error('not a backup');restoreDlg(b)}catch(e){toast('That file is not a backup from this app.')}};i.click()}
+function restoreDlg(b){const d=b.data,cnt=k=>Object.keys(d[k]||{}).length;onSave=null;
+  form.innerHTML=`<h3>Restore from backup</h3><p>Backup of <b>${esc(b.school||'school')}</b>, saved ${esc(new Date(b.savedAt).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}))}.</p><dl class="dl"><dt>Learners</dt><dd>${cnt('students')}</dd><dt>Teachers</dt><dd>${cnt('teachers')}</dd><dt>Classes</dt><dd>${cnt('classes')}</dd><dt>Mark sheets</dt><dd>${cnt('sheets')}</dd><dt>Registers</dt><dd>${cnt('attendance')}</dd><dt>Payments</dt><dd>${cnt('payments')}</dd></dl>
+  <p class="note">Records in the backup replace records with the same identity here. Records that are here but not in the backup are kept. Teacher logins are restored as they were; teachers on a different Claude account will need to request access again.</p><div class="acts"><button type="button" class="btn ghost" data-act="dlgClose">Cancel</button><button type="button" class="btn pri" data-act="doRestore">Restore these records</button></div>`;
+  pendingRestore=b;dlg.showModal()}
+let pendingRestore=null;
+async function doRestore(){const b=pendingRestore;pendingRestore=null;dlg.close();if(!b)return;const d=b.data;
+  if(!db){COLS.forEach(c=>{if(c==='sheets'){Object.entries(d.sheets||{}).forEach(([k,o])=>S.sheets['local|'+k.split('|').slice(1).join('|')]=o)}else if(d[c])S[c]={...S[c],...d[c]}});persist();render();toast('Backup restored');return}
+  const all=[];BK_COLS.forEach(c=>Object.values(d[c]||{}).forEach(o=>all.push([c,o])));Object.entries(d.sheets||{}).forEach(([k,o])=>all.push(['sheets',o,k.split('|')[0]]));
+  /* sheets keep their teacher's login if that teacher is in the backup; the old owner's own sheets move to the person restoring */
+  const tu=new Set(Object.values(d.teachers||{}).map(t=>t.uid).filter(Boolean));tu.delete(myId);
+  let fail=0;toast('Restoring…');
+  for(let i=0;i<all.length;i+=12){await Promise.all(all.slice(i,i+12).map(([c,o,u])=>{let w;
+      if(c==='sheets'){const ow=u&&tu.has(u)?u:myId;w=db.collection('marks/'+ow+'/sheets').doc(o.id).set(o)}
+      else if(c==='students')w=Promise.all([db.collection('contacts').doc(o.id).set({id:o.id,...pickPriv(o)}),db.collection('students').doc(o.id).set(stripPriv(o))]);
+      else w=db.collection(c).doc(o.id).set(o);
+      return w.catch(()=>{fail++})}));toast('Restoring… '+Math.min(i+12,all.length)+' of '+all.length)}
+  toast(fail?`Restored, but ${fail} records could not be saved. Try restoring again.`:'Backup restored: '+all.length+' records')}
 function vAccess(){
   const name=me?.name||'';
   if(!myId)return `<div class="gate panel"><h2>Sign in to continue</h2><p>This page could not tell who you are. Sign in to Claude, then open the page again.</p></div>`;
@@ -707,6 +748,7 @@ document.addEventListener('click',e=>{
   if(d.tch){editTeacher(S.teachers[d.tch]);return}
   if(d.delpay){const old=del('payments',d.delpay);toast('Payment deleted','Undo',()=>put('payments',old));return}
   ({sample:loadSample,addStu:()=>editStudent(),addClass:()=>editClass(),addTch:()=>editTeacher(),addPay:()=>addPayment(''),settings:editSettings,exportStu,dlBroad,dlSubj,sendReq,billTerm,nextTerm,rcOne,rcClass,rcZip,rcPrev:()=>rcStep(-1),rcNext:()=>rcStep(1),dlgClose:()=>dlg.close(),dlgDel:()=>{dlg.close();onSave&&onSave.del&&onSave.del()},today:()=>{st.date=TODAY;render()},
+    backupAll,restorePick,doRestore,
     allPresent:()=>{const a=att(st.date,st.cls)||{id:st.date+'_'+st.cls,date:st.date,classId:st.cls,marks:{}};const m={...a.marks};studentsIn(st.cls).forEach(s=>{if(!m[s.id])m[s.id]='P'});put('attendance',{...a,marks:m});toast('Unmarked students set to present')}})[d.act]?.();
 });
 document.addEventListener('change',e=>{const t=e.target;
@@ -724,13 +766,15 @@ document.addEventListener('change',e=>{const t=e.target;
     if(!(x>0)||x>1000){toast('Enter a number from 1 to 1000.');t.value=outOf(sh);return}
     const hi=Math.max(0,...Object.values(sh.scores).map(Number));if(x<hi){toast(`A learner already has ${hi}. Correct that score first, or choose ${hi} or more.`);t.value=outOf(sh);return}
     const owner=r?.owner||(role()==='admin'?(teacherFor(cid,sub)?.uid||myId):myId);
-    sh.outOf=x;sh.updatedAt=Date.now();sh.by=myId;sh.teacherId=teacherFor(cid,sub)?.id||'';saveSheet(owner,sh);render();
+    if(x===outOf(sh))return;logChange(sh,{out:outOf(sh),to:x});sh.outOf=x;sh.updatedAt=Date.now();sh.by=myId;sh.teacherId=teacherFor(cid,sub)?.id||'';saveSheet(owner,sh);render();
   }
   else if(t.dataset.score){
     const [cid,sub]=st.mpair.split('|');const term=st.mterm;const r=sheetFor(cid,sub,term);
     const owner=r?.owner||(role()==='admin'?(teacherFor(cid,sub)?.uid||myId):myId);
     const sh=r?.sheet?{...r.sheet,scores:{...r.sheet.scores}}:{id:sheetId(cid,sub,term),classId:cid,subject:sub,term,scores:{}};const O=outOf(sh);
-    if(t.value.trim()===''){delete sh.scores[t.dataset.score]}else{const x=+t.value;if(isNaN(x))return;if(x<0||x>O){toast(`Scores must be between 0 and ${O}.`);t.value=rawOf(sh,t.dataset.score)??'';return}sh.scores[t.dataset.score]=num(x)}
+    const was=rawOf(sh,t.dataset.score);
+    if(t.value.trim()===''){if(was==null)return;delete sh.scores[t.dataset.score]}else{const x=+t.value;if(isNaN(x))return;if(x<0||x>O){toast(`Scores must be between 0 and ${O}.`);t.value=was??'';return}if(num(x)===was)return;sh.scores[t.dataset.score]=num(x)}
+    logChange(sh,{sid:t.dataset.score,a:was,b:rawOf(sh,t.dataset.score)});
     sh.updatedAt=Date.now();sh.by=myId;sh.teacherId=teacherFor(cid,sub)?.id||'';saveSheet(owner,sh);
   }
 });
@@ -767,10 +811,18 @@ function fixTerms(u){if(!db||!(isAdmin||u===myId))return;const y=String(set_().y
   if(isAdmin&&u===myId)Object.values(S.remarks).forEach(x=>{if(hasYear(x.term)||fixing.has('r'+x.id))return;fixing.add('r'+x.id);const t=x.term+' '+y;const nid=remKey(t,x.studentId);db.collection('remarks').doc(nid).set({...x,id:nid,term:t}).then(()=>db.collection('remarks').doc(x.id).delete()).catch(()=>{})})}
 function watchSheets(){if(!db)return;const ids=new Set([myId,...(isAdmin?Object.values(S.teachers).map(t=>t.uid).filter(Boolean):[])]);
   ids.forEach(u=>{if(subs[u]||!u)return;subs[u]=db.collection('marks/'+u+'/sheets').onSnapshot(snap=>{if(snap.metadata&&snap.metadata.fromCache&&!snap.docs.length)return;Object.keys(S.sheets).forEach(k=>{if(k.startsWith(u+'|'))delete S.sheets[k]});snap.docs.forEach(d=>{S.sheets[u+'|'+d.id]={...d.data(),id:d.id}});fixTerms(u);render()},()=>{})})}
+const oldPriv={},moving=new Set();
+function mergeContacts(){Object.values(S.contacts).forEach(c=>{const x=S.students[c.id];if(x)S.students[c.id]={...x,...pickPriv(c)}})}
+/* one-off: older student records carried guardian, phone and fee; move them to contacts, then remove them from the record teachers can read */
+function moveContacts(){if(!db||!isAdmin||!loaded.has('contacts')||!loaded.has('students'))return;
+  Object.entries(oldPriv).forEach(([id,p])=>{if(moving.has(id))return;const x=S.students[id];if(!x){delete oldPriv[id];return}moving.add(id);const c={...(S.contacts[id]||{}),...p,id};
+    db.collection('contacts').doc(id).set(c).then(()=>db.collection('students').doc(id).set(stripPriv({...x,...p}))).then(()=>{delete oldPriv[id]}).catch(()=>{}).finally(()=>moving.delete(id))})}
 function watch(col,ref,one){ref.onSnapshot(snap=>{
     if(one){if(snap.exists)S[col]={[snap.data().id||myId]:{...snap.data()}};else S[col]={};}
     else{if(snap.metadata&&snap.metadata.fromCache&&!snap.docs.length)return;const o={};snap.docs.forEach(d=>{o[d.id]={...d.data(),id:d.id}});S[col]=o}
-    loaded.add(col);if(col==='teachers')watchSheets();render();
+    loaded.add(col);if(col==='students'&&isAdmin)Object.values(S.students).forEach(x=>{const p=pickPriv(x);if(Object.keys(p).length)oldPriv[x.id]=p});
+    if(col==='students'||col==='contacts'){mergeContacts();moveContacts()}
+    if(col==='teachers')watchSheets();render();
   },err=>{loaded.add(col);if(isAdmin||BASE.includes(col)&&col!=='settings')toast('Could not load '+col+': '+(err&&err.message||'error'));render()})}
 (async()=>{
   try{db=await window.claude?.use?.('db')}catch(e){db=null}
@@ -780,7 +832,7 @@ function watch(col,ref,one){ref.onSnapshot(snap=>{
   live=true;clearTimeout(fallback);render();
   setTimeout(()=>{if(BASE.some(c=>!loaded.has(c))){BASE.forEach(c=>loaded.add(c));toast('Some records are slow to load');render()}},10000);
   BASE.forEach(c=>watch(c,db.collection(c)));watch('timetable',db.collection('timetable'));
-  if(isAdmin){watch('payments',db.collection('payments'));watch('bills',db.collection('bills'));watch('remarks',db.collection('remarks'));watch('access',db.collection('access'))}
+  if(isAdmin){watch('contacts',db.collection('contacts'));watch('payments',db.collection('payments'));watch('bills',db.collection('bills'));watch('remarks',db.collection('remarks'));watch('access',db.collection('access'))}
   else if(myId)watch('access',db.collection('access').doc(myId),true);
   watchSheets();
 })();
