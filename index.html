@@ -926,7 +926,7 @@ function render(){attCache={};
   $('#nav').innerHTML=tabs.map(k=>`<a href="#${k}"${k===st.view?' aria-current="page"':''}>${esc(VIEWS[k][0])}${k==='messages'&&un?`<span class="badge" aria-label="${un} unread">${un}</span>`:''}</a>`).join('');
   const cur=$('#nav [aria-current]');if(cur&&cur.offsetLeft+cur.offsetWidth>$('#nav').clientWidth+$('#nav').scrollLeft)$('#nav').scrollLeft=cur.offsetLeft-8;
   const m=$('#mode');if(live){m.classList.add('live');m.textContent=rl==='admin'?(fullAccess()?'Administrator':posName(myTeacher())+': '+myTeacher().name):rl==='teacher'?posName(myTeacher())+': '+myTeacher().name:'Not linked yet'}
-  $('#signOutBtn').style.display=(live&&window.firebase?.auth?.().currentUser)?'':'none';
+  $('#signOutBtn').style.display=(live&&isAdmin&&window.firebase?.auth?.().currentUser)?'':'none';
   const ae=document.activeElement,fid=ae&&ae.id,sel=ae&&'selectionStart' in ae&&ae.type!=='number'?[ae.selectionStart,ae.selectionEnd]:null;
   if(live&&BASE.some(c=>!loaded.has(c))){$('#view').innerHTML='<p class="empty">Loading records…</p>';return}
   $('#view').innerHTML=nowNext()+(isAdmin&&live&&!me?.isOwner&&!myTeacher()&&Object.keys(S.teachers).length?linkBanner():'')+VIEWS[st.view][1]();
