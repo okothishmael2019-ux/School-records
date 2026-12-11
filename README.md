@@ -10,6 +10,7 @@ A school data management app in a single HTML file. No server, build step or ins
 - **Marks:** mark sheets by class, subject and term, graded on the Kenyan CBE scale: EE, ME, AE, BE for Primary (Grades 1–6) and EE1 to BE2 with 8 to 1 points for Junior School (Grades 7–9); score bands can be changed in settings.
 - **Results:** a broadsheet with class positions, subject means, grade spreads and which mark sheets are in, downloadable as CSV for Excel.
 - **Report cards:** one-page PDF report cards per student with marks, grades, class position, attendance and remarks; download one, a whole class in one PDF, or separate PDFs in a ZIP.
+- **Timetable:** set CBE lessons per week and the school day for Primary and Junior School, then generate a clash-free timetable from the learning areas assigned to each teacher. View and download the master timetable, class timetables and a personal timetable for each teacher (PDF); teachers see their own when they sign in.
 - **Fees:** billed, paid and outstanding amounts, recording payments with receipt numbers, and a payments log.
 - **Staff & classes:** teachers, classes, rooms and school settings (name, term, currency, subjects).
 

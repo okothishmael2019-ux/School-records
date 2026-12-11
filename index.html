@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>School records</title>
-<meta name="claude:search" content="A school data management app where each teacher signs in, sees only the classes and subjects assigned to them and enters marks, while the administrator manages students, attendance registers, fees and staff, and analyses term results on the Kenyan CBE scale (performance levels EE, ME, AE, BE, and EE1 to BE2 for Junior School) with learning area means and level spreads, downloads them as spreadsheets and prints PDF report cards for parents. It looks like an exercise book with ruled lines, a red margin and hand-written register marks. Also called a school management system, gradebook, mark entry or results broadsheet.">
+<meta name="claude:search" content="A school data management app where each teacher signs in, sees only the classes and subjects assigned to them and enters marks, while the administrator manages students, attendance registers, fees and staff, and analyses term results on the Kenyan CBE scale (performance levels EE, ME, AE, BE, and EE1 to BE2 for Junior School) with learning area means and level spreads, downloads them as spreadsheets, prints PDF report cards for parents, and builds a clash-free CBE timetable with a master timetable and a personal timetable for each teacher. It looks like an exercise book with ruled lines, a red margin and hand-written register marks. Also called a school management system, gradebook, mark entry or results broadsheet.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;700&family=Caveat:wght@700&display=swap" rel="stylesheet">
 <style>
@@ -143,6 +143,20 @@ textarea{font:inherit;font-size:16px;color:inherit;padding:8px 10px;border:1.5px
 .btn[disabled]{opacity:.45;cursor:default}
 @media(max-width:900px){.rcgrid{grid-template-columns:minmax(0,1fr)}.rclist{max-height:260px}}
 @media(max-width:600px){.rcinfo{grid-template-columns:auto minmax(0,1fr)}.rc .rcsum{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tt{border-collapse:separate;border-spacing:3px;font-size:13px;min-width:100%}
+.tt th{font-weight:500;color:var(--mute);font-size:12px;text-align:center;white-space:nowrap;padding:2px}
+.tt thead th span{display:block;font-size:11px}
+.tt tbody th{text-align:left;color:var(--ink);font-weight:700;font-size:13px;padding-right:8px}
+.tt td{padding:0;min-width:64px;height:46px}
+.tt th.br,.tt td.br{min-width:18px;width:18px;background:var(--soft);border-radius:4px}
+.tt th.br span{writing-mode:vertical-rl;transform:rotate(180deg);font-size:11px;display:inline-block}
+.ttc{display:grid;place-content:center;gap:1px;width:100%;height:100%;min-height:44px;border:1.5px solid transparent;border-radius:6px;padding:3px;text-align:center;color:var(--ink);font:inherit;cursor:pointer}
+div.ttc{cursor:default}.ttc b{font-size:13px}.ttc span{font-size:11px;color:var(--mute)}
+.ttc.sel{border-color:var(--blue);box-shadow:0 0 0 2px var(--blue)}.ttc.clash{border-color:var(--red);border-style:dashed}
+.ttc:disabled{cursor:default;opacity:1}
+.seg{display:inline-flex;flex-wrap:wrap;gap:4px}
+.ttf{border:1.5px solid var(--rule);border-radius:10px;margin:0 0 12px;padding:10px 12px}.ttf legend{font-weight:700;padding:0 4px}
+.fgrid textarea{width:100%}
 </style>
 </head>
 <body>
@@ -167,10 +181,10 @@ const parseYmd=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,
 const TODAY=ymd(new Date());
 const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const BASE=['settings','classes','teachers','students','attendance'];
-const COLS=[...BASE,'payments','access','sheets','remarks'];
+const COLS=[...BASE,'payments','access','sheets','remarks','timetable'];
 const S={};COLS.forEach(c=>S[c]={});
 const DEF={name:'School records',currency:'KES',term:'Term 1',subjects:'English, Kiswahili, Mathematics, Science & Technology, Agriculture & Nutrition, Social Studies, Creative Arts, Religious Education',subjectsJ:'English, Kiswahili, Mathematics, Integrated Science, Pre-Technical Studies, Social Studies, Agriculture & Nutrition, Creative Arts & Sports, Religious Education',bandsP:'75, 41, 21',bandsJ:'90, 75, 58, 41, 31, 21, 11',posOnReport:'no',address:'',head:'',termStart:'',termEnd:'',nextTerm:''};
-const st={view:'',cls:'',date:TODAY,q:'',fcls:'',mpair:'',mterm:'',rterm:'',rcls:'',rcterm:'',rccls:'',rcsid:''};
+const st={view:'',cls:'',date:TODAY,q:'',fcls:'',mpair:'',mterm:'',rterm:'',rcls:'',rcterm:'',rccls:'',rcsid:'',ttv:'',ttc:'',ttt:'',ttd:0,ttsel:''};
 let db=null,user=null,me=null,myId='local',isAdmin=true,live=false;const loaded=new Set();
 
 const set_=()=>({...DEF,...(S.settings.school||{})});
@@ -245,7 +259,7 @@ function sample(owner){
   const out={settings:{school:{id:'school',...DEF,name:'Hillside Primary'}},teachers:{},classes:{},students:{},attendance:{},payments:{},sheets:{}};
   const C=['c1','c2','c3'],SP=splitList(DEF.subjects),SJ=splitList(DEF.subjectsJ),sf=c=>c==='c3'?SJ:SP;
   [['c1','Grade 6 East','t1','Room 4','primary'],['c2','Grade 6 West','t2','Room 5','primary'],['c3','Grade 7 Blue','t3','Room 8','junior']].forEach(([id,name,teacherId,room,level])=>out.classes[id]={id,name,teacherId,room,level});
-  [['t1','Ruth Mwangi','Mathematics',['Mathematics']],['t2','George Ochieng','English',['English','Kiswahili']],['t3','Linda Carter','Science',['Science & Technology','Integrated Science']],['t4','Samir Haddad','Social Studies',['Social Studies','Religious Education']]].forEach(([id,name,subject,ss],i)=>out.teachers[id]={id,name,subject,phone:'0700 555 10'+(i+1),email:name.split(' ')[0].toLowerCase()+'@school.example',assignments:C.flatMap(c=>ss.filter(s=>sf(c).includes(s)).map(s=>c+'|'+s))});
+  [['t1','Ruth Mwangi','Mathematics',['Mathematics']],['t2','George Ochieng','English',['English','Kiswahili']],['t3','Linda Carter','Science',['Science & Technology','Integrated Science']],['t4','Samir Haddad','Social Studies',['Social Studies','Religious Education']],['t5','Faith Wanjiku','Agriculture',['Agriculture & Nutrition','Creative Arts','Creative Arts & Sports','Pre-Technical Studies']]].forEach(([id,name,subject,ss],i)=>out.teachers[id]={id,name,subject,phone:'0700 555 10'+(i+1),email:name.split(' ')[0].toLowerCase()+'@school.example',assignments:C.flatMap(c=>ss.filter(s=>sf(c).includes(s)).map(s=>c+'|'+s))});
   const days=schoolDays(TODAY,5);const ab={};
   F.forEach((f,i)=>{const id='s'+(i+1);const classId=C[i%3];const fee=classId==='c3'?24000:21000;ab[id]=45+rnd()*45;
     out.students[id]={id,adm:'HP'+(1040+i),first:f,last:L[(i*7)%24],classId,gender:i%2?'M':'F',dob:(classId==='c3'?2014:2015)+'-'+pad(1+Math.floor(rnd()*12))+'-'+pad(1+Math.floor(rnd()*27)),guardian:pick(['Mr','Mrs','Ms'])+' '+L[(i*7)%24],phone:'0711 555 '+(200+i),fee};
@@ -453,6 +467,110 @@ function vReports(){
   <div class="panel"><h3>Remarks for ${esc(d.s.first)}</h3><label class="fl">Class teacher's remark<textarea id="remT" data-rem="teacher" rows="2">${esc(d.tRem)}</textarea></label><label class="fl">Head teacher's remark<textarea id="remH" data-rem="head" rows="2">${esc(d.hRem)}</textarea></label><p class="note">Saved when you leave each box. Clear a box to go back to the suggestion.</p></div></div></div>`:'<p class="empty">No students in this class.</p>'}`;
 }
 
+/* ---------- timetable ---------- */
+const DAYS=['Monday','Tuesday','Wednesday','Thursday','Friday'];
+const DEFTT={P:{start:'08:00',len:'35',per:'7',breaks:'2 10 Short break, 4 30 Break, 6 60 Lunch',alloc:'English 5\nKiswahili 4\nMathematics 5\nScience & Technology 4\nAgriculture & Nutrition 4\nSocial Studies 3\nCreative Arts 6\nReligious Education 3\nPPI 1'},
+  J:{start:'08:00',len:'40',per:'8',breaks:'2 10 Short break, 4 30 Break, 6 60 Lunch',alloc:'English 5\nKiswahili 4\nMathematics 5\nIntegrated Science 5\nPre-Technical Studies 4\nSocial Studies 4\nAgriculture & Nutrition 4\nCreative Arts & Sports 5\nReligious Education 3\nPPI 1'}};
+const stg=cid=>isJunior(cid)?'J':'P';
+const ttS=k=>({...DEFTT[k],...(set_().tt?.[k]||{})});
+const toMin=t=>{const [h,m]=String(t||'8:00').split(':').map(Number);return (h||0)*60+(m||0)};
+const hm=m=>Math.floor(m/60)+':'+pad(m%60);
+function bell(k){const c=ttS(k),len=Math.max(20,+c.len||35),per=Math.max(1,Math.min(12,+c.per||7));const br={};String(c.breaks||'').split(',').forEach(x=>{const m=x.trim().match(/^(\d+)\s+(\d+)\s*(.*)$/);if(m)br[+m[1]]={min:+m[2],label:m[3]||'Break'}});
+  let t=toMin(c.start);const out=[];for(let p=0;p<per;p++){out.push({type:'L',p,s:t,e:t+len});t+=len;if(br[p+1]&&p+1<per){out.push({type:'B',label:br[p+1].label,s:t,e:t+br[p+1].min});t+=br[p+1].min}}return out}
+const lessonsOf=k=>bell(k).filter(x=>x.type==='L');
+const alloc=k=>String(ttS(k).alloc||'').split(/\n|,/).map(l=>l.trim().match(/^(.*?)[\s:=]+(\d+)$/)).filter(Boolean).map(m=>({a:m[1].trim(),n:+m[2]})).filter(x=>x.a&&x.n>0);
+const tcode=t=>t?(t.code||t.name.split(/\s+/).map(w=>w[0]).join('').toUpperCase().slice(0,3)):'';
+const tshort=t=>t?t.name.split(/\s+/).map((w,i,a)=>i<a.length-1?w[0]+'.':w).join(' '):'';
+const hue=a=>{let h=0;for(const ch of a)h=(h*31+ch.charCodeAt(0))%360;return h};
+const acol=a=>a?`light-dark(hsl(${hue(a)} 70% 91%),hsl(${hue(a)} 30% 24%))`:'transparent';
+const TT=()=>S.timetable.current;
+function solve(seed){
+  let rs=seed%2147483646+1;const rnd=()=>(rs=rs*16807%2147483647)/2147483647;
+  const cls=classes(),per={};cls.forEach(c=>per[c.id]=lessonsOf(stg(c.id)));
+  const base=[];cls.forEach(c=>alloc(stg(c.id)).forEach(({a,n})=>{const t=teacherFor(c.id,a)?.id||'';for(let i=0;i<n;i++)base.push({c:c.id,a,t,n})}));
+  const load={};base.forEach(L=>{if(L.t)load[L.t]=(load[L.t]||0)+1});
+  let best=null;
+  for(let tr=0;tr<40;tr++){
+    const ls=base.map(L=>({...L,r:rnd()})).sort((x,y)=>((load[y.t]||0)-(load[x.t]||0))||(y.n-x.n)||(x.r-y.r));
+    const slots={},cb={},tb={},dc={},tdl={};cls.forEach(c=>slots[c.id]={});
+    const place=(L,d,P)=>{slots[L.c][d+'|'+P.p]=L.a;cb[L.c+'|'+d+'|'+P.p]=L;dc[L.c+'|'+L.a+'|'+d]=(dc[L.c+'|'+L.a+'|'+d]||0)+1;if(L.t){(tb[L.t+'|'+d]=tb[L.t+'|'+d]||[]).push({L,d,P});tdl[L.t+'|'+d]=(tdl[L.t+'|'+d]||0)+1}};
+    const unplace=(L,d,P)=>{delete slots[L.c][d+'|'+P.p];delete cb[L.c+'|'+d+'|'+P.p];dc[L.c+'|'+L.a+'|'+d]--;if(L.t){tb[L.t+'|'+d]=tb[L.t+'|'+d].filter(x=>x.L!==L);tdl[L.t+'|'+d]--}};
+    const tFree=(t,d,P)=>!t||!(tb[t+'|'+d]||[]).some(x=>x.P.s<P.e&&P.s<x.P.e);
+    const pick=(L,skip)=>{let bs=null,bv=1e9;const cap=Math.ceil(L.n/5);for(let d=0;d<5;d++)for(const P of per[L.c]){if(cb[L.c+'|'+d+'|'+P.p]||!tFree(L.t,d,P)||skip&&skip(d,P))continue;const k=dc[L.c+'|'+L.a+'|'+d]||0;if(k>cap)continue;const prev=slots[L.c][d+'|'+(P.p-1)]===L.a||slots[L.c][d+'|'+(P.p+1)]===L.a;const v=(k>=cap?60:0)+k*8+(prev&&cap<2?6:0)+(L.t?(tdl[L.t+'|'+d]||0)*2:0)+rnd()*3;if(v<bv){bv=v;bs=[d,P]}}return bs?[...bs,bv]:null};
+    let un=[],pen=0;
+    for(const L of ls){const r=pick(L);if(r){place(L,r[0],r[1]);pen+=r[2]}else un.push(L)}
+    un=un.filter(L=>{for(let d=0;d<5;d++)for(const P of per[L.c]){if(cb[L.c+'|'+d+'|'+P.p])continue;const bl=(tb[L.t+'|'+d]||[]).filter(x=>x.P.s<P.e&&P.s<x.P.e);if(bl.length!==1)continue;const M=bl[0];unplace(M.L,M.d,M.P);const r=pick(M.L,(d2,P2)=>d2===d&&P2.s<P.e&&P.s<P2.e);if(r&&tFree(L.t,d,P)){place(M.L,r[0],r[1]);place(L,d,P);return false}place(M.L,M.d,M.P)}return true});
+    const sc=un.length*1000+pen;if(!best||sc<best.sc)best={sc,slots,un:un.map(L=>({c:L.c,a:L.a})),total:base.length};if(!un.length&&tr>=8)break;
+  }
+  return best;
+}
+function ttClashes(){const tt=TT();const out=new Set();if(!tt)return out;const by={};
+  classes().forEach(c=>{const P=lessonsOf(stg(c.id));Object.entries(tt.slots?.[c.id]||{}).forEach(([k,a])=>{const [d,p]=k.split('|').map(Number);const t=teacherFor(c.id,a);const pp=P[p];if(!t||!pp)return;(by[t.id+'|'+d]=by[t.id+'|'+d]||[]).push({c:c.id,k,s:pp.s,e:pp.e})})});
+  Object.values(by).forEach(list=>list.forEach((x,i)=>list.forEach((y,j)=>{if(i<j&&x.s<y.e&&y.s<x.e){out.add(x.c+'|'+x.k);out.add(y.c+'|'+y.k)}})));return out}
+function teacherLessons(tid){const tt=TT();const out=[];if(!tt)return out;classes().forEach(c=>{const P=lessonsOf(stg(c.id));Object.entries(tt.slots?.[c.id]||{}).forEach(([k,a])=>{if(teacherFor(c.id,a)?.id!==tid)return;const [d,p]=k.split('|').map(Number);if(P[p])out.push({d,s:P[p].s,e:P[p].e,c:c.id,a})})});return out.sort((x,y)=>x.d-y.d||x.s-y.s)}
+function genTT(){if(!classes().length){toast('Add classes first');return}toast('Building the timetable…');setTimeout(()=>{const r=solve(Date.now());put('timetable',{id:'current',slots:r.slots,unplaced:r.un,total:r.total,generatedAt:Date.now()});toast(r.un.length?`Timetable made. ${r.un.length} lesson${r.un.length>1?'s':''} could not be placed; see the list.`:'Timetable made: every lesson placed with no clashes.')},30)}
+function classGrid(cid,clash,sel){const B=bell(stg(cid)),sl=TT()?.slots?.[cid]||{};
+  return `<div class="scroll"><table class="tt"><thead><tr><th></th>${B.map(x=>x.type==='L'?`<th>${x.p+1}<span>${hm(x.s)}–${hm(x.e)}</span></th>`:`<th class="br"><span>${esc(x.label)}</span></th>`).join('')}</tr></thead><tbody>${DAYS.map((D,d)=>`<tr><th>${D.slice(0,3)}</th>${B.map(x=>{if(x.type!=='L')return '<td class="br"></td>';const k=d+'|'+x.p,a=sl[k];const t=a&&teacherFor(cid,a);const bad=clash.has(cid+'|'+k);return `<td><button class="ttc${bad?' clash':''}${sel===k?' sel':''}" data-ttc="${esc(cid)}|${k}" style="background:${acol(a)}"${role()!=='admin'?' disabled':''}><b>${esc(a?abbr(a):'')}</b><span>${esc(a?(t?tcode(t):a==='PPI'?'':'–'):'Free')}</span></button></td>`}).join('')}</tr>`).join('')}</tbody></table></div>`}
+function tLayout(tid){const ls=teacherLessons(tid);const ks=[...new Set(ls.map(l=>stg(l.c)))];
+  if(ks.length<=1){const B=bell(ks[0]||'P');return {ls,one:true,cols:B.map(x=>x.type==='L'?{s:x.s,e:x.e,label:String(x.p+1),sub:hm(x.s)+'–'+hm(x.e)}:{br:1,label:x.label}),at:(d,c)=>ls.find(l=>l.d===d&&l.s===c.s)}}
+  const n=Math.max(...DAYS.map((D,d)=>ls.filter(l=>l.d===d).length));return {ls,one:false,cols:Array.from({length:n},(_,i)=>({i,label:'Lesson '+(i+1),sub:''})),at:(d,c)=>ls.filter(l=>l.d===d)[c.i]}}
+function teacherGrid(tid){const L=tLayout(tid);if(!L.ls.length)return '<p class="empty">No lessons on the timetable for this teacher yet.</p>';
+  return `<div class="scroll"><table class="tt"><thead><tr><th></th>${L.cols.map(c=>c.br?`<th class="br"><span>${esc(c.label)}</span></th>`:`<th>${esc(c.label)}<span>${esc(c.sub)}</span></th>`).join('')}</tr></thead><tbody>${DAYS.map((D,d)=>`<tr><th>${D.slice(0,3)}</th>${L.cols.map(c=>{if(c.br)return '<td class="br"></td>';const l=L.at(d,c);return `<td>${l?`<div class="ttc" style="background:${acol(l.a)}"><b>${esc(abbr(l.a))}</b><span>${esc(S.classes[l.c]?.name||'')}${L.one?'':' · '+hm(l.s)}</span></div>`:''}</td>`}).join('')}</tr>`).join('')}</tbody></table></div>${L.one?'':'<p class="note">This teacher has Primary and Junior School classes, whose lessons run at different times, so lessons are listed in order with their start time.</p>'}`}
+function vTimetable(){
+  const adm=role()==='admin',tt=TT(),cl=classes();if(!cl.length)return adm?emptyState():'<p class="empty">The timetable is not ready yet.</p>';
+  if(!adm){const me_=myTeacher();const n=teacherLessons(me_.id).length;return `<h2>My timetable</h2><p class="lede">${tt?`${n} lessons a week. Made ${esc(new Date(tt.generatedAt).toLocaleDateString(undefined,{dateStyle:'medium'}))}.`:'The administrator has not made the timetable yet.'}</p>${tt?`<div class="bar"><button class="btn pri" data-act="ttMine">Download my timetable (PDF)</button></div>${teacherGrid(me_.id)}`:''}`}
+  if(!['master','class','teacher'].includes(st.ttv))st.ttv='master';
+  const clash=ttClashes(),T=Object.values(S.teachers).sort((a,b)=>a.name.localeCompare(b.name));
+  if(!st.ttc||!S.classes[st.ttc])st.ttc=cl[0].id;if(!st.ttt||!S.teachers[st.ttt])st.ttt=T[0]?.id||'';
+  const need=cl.map(c=>{const k=stg(c.id),n=alloc(k).reduce((a,x)=>a+x.n,0),cap=lessonsOf(k).length*5;const miss=alloc(k).filter(x=>x.a!=='PPI'&&!teacherFor(c.id,x.a)).map(x=>x.a);const noAl=subjectsFor(c.id).filter(a=>!alloc(k).some(x=>x.a===a));return {c,n,cap,miss,noAl}});
+  const loads=T.map(t=>({t,n:teacherLessons(t.id).length})).filter(x=>x.n||asg(x.t).length);
+  let body='';
+  if(tt){
+    if(st.ttv==='master'){const d=+st.ttd||0;body=`<div class="seg" role="group" aria-label="Day">${DAYS.map((D,i)=>`<button class="btn${i===d?' pri':''}" data-ttd="${i}">${D.slice(0,3)}</button>`).join('')}</div>`+['P','J'].map(k=>{const cs=cl.filter(c=>stg(c.id)===k);if(!cs.length)return '';const B=bell(k);return `<h3 style="margin:16px 0 8px">${DAYS[d]} · ${k==='J'?'Junior School':'Primary'}</h3><div class="scroll"><table class="tt"><thead><tr><th></th>${B.map(x=>x.type==='L'?`<th>${x.p+1}<span>${hm(x.s)}</span></th>`:`<th class="br"><span>${esc(x.label)}</span></th>`).join('')}</tr></thead><tbody>${cs.map(c=>`<tr><th>${esc(c.name)}</th>${B.map(x=>{if(x.type!=='L')return '<td class="br"></td>';const k2=d+'|'+x.p,a=tt.slots?.[c.id]?.[k2];const t=a&&teacherFor(c.id,a);return `<td><div class="ttc${clash.has(c.id+'|'+k2)?' clash':''}" style="background:${acol(a)}"><b>${esc(a?abbr(a):'')}</b><span>${esc(t?tcode(t):'')}</span></div></td>`}).join('')}</tr>`).join('')}</tbody></table></div>`}).join('')+`<p class="note">Teacher codes: ${T.map(t=>esc(tcode(t))+' '+esc(t.name)).join(' · ')||'none'}.</p>`}
+    else if(st.ttv==='class')body=`<div class="bar"><label>Class<select id="ttCls">${classOpts(st.ttc)}</select></label><button class="btn" data-act="ttClassPdf">Download this class (PDF)</button></div>${classGrid(st.ttc,clash,st.ttsel)}<p class="note">To move a lesson, tap it, then tap the slot to swap it with. Swaps that would double-book a teacher are refused. Teacher codes: ${T.map(t=>esc(tcode(t))+' '+esc(t.name)).join(' · ')}.</p>`;
+    else body=`<div class="bar"><label>Teacher<select id="ttT">${T.map(t=>`<option value="${esc(t.id)}"${t.id===st.ttt?' selected':''}>${esc(t.name)}</option>`).join('')}</select></label><button class="btn" data-act="ttOnePdf">Download this teacher (PDF)</button></div>${st.ttt?teacherGrid(st.ttt):''}`;
+  }
+  return `<h2>Timetable</h2><p class="lede">Built from your lessons-per-week settings and the learning areas assigned to each teacher. No class or teacher is booked twice at the same time.</p>
+  <div class="bar"><button class="btn pri" data-act="genTT">${tt?'Make a new timetable':'Make the timetable'}</button><button class="btn" data-act="ttSettings">Timetable settings</button>${tt?`<span class="seg">${[['master','Master'],['class','By class'],['teacher','By teacher']].map(([v,l])=>`<button class="btn${st.ttv===v?' pri':''}" data-ttv="${v}">${l}</button>`).join('')}</span>`:''}</div>
+  ${tt?`<div class="bar"><button class="btn ghost" data-act="ttMasterPdf">Master timetable (PDF)</button><button class="btn ghost" data-act="ttClassesPdf">All classes (PDF)</button><button class="btn ghost" data-act="ttTeachersPdf">All teachers (PDF)</button><button class="btn ghost" data-act="ttTeachersZip">Each teacher separately (ZIP)</button></div>`:''}
+  <div class="grid2" style="margin-bottom:8px"><div class="panel" style="margin-top:0"><h3>${tt?`${tt.total-(tt.unplaced||[]).length} of ${tt.total} lessons placed`:'Lessons to place'}</h3>${tt?`<p class="note" style="margin-top:0">Made ${esc(new Date(tt.generatedAt).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}))}.${clash.size?` <b style="color:var(--red)">${clash.size} lessons now clash because teacher assignments changed. Make a new timetable.</b>`:''}</p>`:''}${(tt?.unplaced||[]).length?`<p style="color:var(--red);margin:0 0 8px">Not placed: ${esc(tt.unplaced.map(u=>(S.classes[u.c]?.name||'')+' '+u.a).join('; '))}. A teacher may have more lessons than free slots allow.</p>`:''}
+  <div class="rows">${need.map(x=>`<div class="rowm"><span>${esc(x.c.name)}</span><div class="meter${x.n>x.cap?' red':''}"><i style="width:${Math.min(100,x.n/x.cap*100)}%"></i></div><span class="v">${x.n} of ${x.cap} slots</span></div>${x.miss.length||x.noAl.length?`<p class="note" style="margin:-4px 0 4px">${x.miss.length?'No teacher for: '+esc(x.miss.join(', '))+'. ':''}${x.noAl.length?'No lessons set for: '+esc(x.noAl.join(', '))+'.':''}</p>`:''}`).join('')}</div></div>
+  <div class="panel" style="margin-top:0"><h3>Teaching load per week</h3><div class="rows">${loads.map(x=>`<div class="rowm"><span>${esc(x.t.name)}</span><div class="meter"><i style="width:${Math.min(100,x.n/40*100)}%"></i></div><span class="v">${x.n} lessons</span></div>`).join('')||'<p class="note">Assign learning areas to teachers under Staff &amp; classes.</p>'}</div></div></div>${body}`;
+}
+function ttSwap(cid,k1,k2){const tt=TT();const sl={...(tt.slots?.[cid]||{})};const a=sl[k1],b=sl[k2];if(a===undefined&&b===undefined)return;
+  if(b===undefined)delete sl[k1];else sl[k1]=b;if(a===undefined)delete sl[k2];else sl[k2]=a;
+  const next={...tt,slots:{...tt.slots,[cid]:sl}};const before=ttClashes().size;S.timetable.current=next;const after=ttClashes().size;S.timetable.current=tt;
+  if(after>before){toast('That swap would double-book a teacher');return}put('timetable',next);toast('Lessons swapped','Undo',()=>put('timetable',tt))}
+function ttSettings(){const P=ttS('P'),J=ttS('J');onSave=null;
+  const f=(k,c)=>`<fieldset class="ttf"><legend>${k==='P'?'Primary (Grades 1–6)':'Junior School (Grades 7–9)'}</legend><div class="fgrid"><label>Day starts<input type="time" name="${k}start" value="${esc(c.start)}"></label><label>Minutes per lesson<input type="number" min="20" max="90" name="${k}len" value="${esc(c.len)}"></label><label>Lessons per day<input type="number" min="1" max="12" name="${k}per" value="${esc(c.per)}"></label><label>Breaks: after lesson, minutes, name<input name="${k}breaks" value="${esc(c.breaks)}"></label><label class="full">Lessons per week, one learning area per line<textarea name="${k}alloc" rows="7">${esc(c.alloc)}</textarea></label></div></fieldset>`;
+  form.innerHTML=`<h3>Timetable settings</h3>${f('P',P)}${f('J',J)}<p class="note">Starting values follow the CBE lesson allocations as we understand them: 35-minute lessons in Primary and 40-minute lessons in Junior School. Check them against current KICD guidance. Names must match your learning areas; PPI has no teacher.</p><div class="acts"><button type="button" class="btn ghost" data-act="dlgClose">Cancel</button><button class="btn pri" value="save">Save</button></div>`;
+  onSave=o=>{const tt={};['P','J'].forEach(k=>tt[k]={start:o[k+'start']||'08:00',len:o[k+'len']||DEFTT[k].len,per:o[k+'per']||DEFTT[k].per,breaks:o[k+'breaks']||'',alloc:o[k+'alloc']||''});put('settings',{...set_(),tt,id:'school'});toast('Timetable settings saved. Make a new timetable to use them.')};
+  dlg.showModal()}
+/* timetable PDFs */
+const rgbOf=a=>{const h=hue(a)/360,s=.7,l=.91;const f=n=>{const k=(n+h*12)%12,x=s*Math.min(l,1-l);return Math.round(255*(l-x*Math.max(-1,Math.min(k-3,9-k,1))))};return [f(0),f(8),f(4)]};
+function gridPdf(doc,title,sub,cols,rows){
+  const W=297,H=210,M=10,navy=[27,35,64],mute=[93,101,129];const T=(s,x,y,o={})=>{doc.setFont('helvetica',o.b?'bold':'normal');doc.setFontSize(o.sz||9);doc.setTextColor(...(o.c||navy));doc.text(String(s??''),x,y,o.a||o.angle?{align:o.a,angle:o.angle}:undefined)};
+  doc.setFillColor(...navy);doc.rect(0,0,W,20,'F');T(set_().name,M,9,{b:1,sz:13,c:[255,255,255]});T(sub,M,15.5,{sz:9,c:[201,210,238]});T(title,W-M,12,{b:1,sz:12,c:[255,255,255],a:'right'});doc.setFillColor(210,59,63);doc.rect(0,20,W,.8,'F');
+  const lw=30,bw=6,nb=cols.filter(c=>c.br).length,cw=(W-2*M-lw-nb*bw)/Math.max(1,cols.length-nb),top=28,hh=10,rh=Math.min(28,(H-top-hh-12)/Math.max(1,rows.length));
+  let x=M+lw;cols.forEach(c=>{const w=c.br?bw:cw;if(c.br){doc.setFillColor(238,240,246);doc.rect(x,top,w,hh+rh*rows.length,'F');T(c.label,x+bw/2+1.2,top+hh+rh*rows.length/2+8,{sz:7,c:mute,angle:90})}else{T(c.label,x+w/2,top+4,{b:1,sz:8.5,a:'center'});T(c.sub||'',x+w/2,top+8,{sz:7,c:mute,a:'center'})}x+=w});
+  rows.forEach((r,i)=>{const y=top+hh+i*rh;doc.setDrawColor(207,220,245);doc.setLineWidth(.2);doc.line(M,y,W-M,y);T(r.label,M+1,y+rh/2+1.2,{b:1,sz:8.5});let x2=M+lw;cols.forEach((c,j)=>{const w=c.br?bw:cw;const cell=r.cells[j];if(!c.br&&cell&&cell.l1){doc.setFillColor(...(cell.fill||[245,247,252]));doc.roundedRect(x2+.6,y+.6,w-1.2,rh-1.2,1,1,'F');doc.setFont('helvetica','bold');doc.setFontSize(rh<12?7:8);const l1=doc.splitTextToSize(cell.l1,w-2.4).slice(0,rh<14?1:2);const y0=y+rh/2-(l1.length-1)*1.6-(cell.l2?1.4:-1.2);l1.forEach((ln,q)=>T(ln,x2+w/2,y0+q*3.2,{b:1,sz:rh<12?7:8,a:'center'}));if(cell.l2){doc.setFont('helvetica','normal');doc.setFontSize(rh<12?6.5:7.2);T(doc.splitTextToSize(cell.l2,w-2.4)[0],x2+w/2,y0+(l1.length-1)*3.2+4,{sz:rh<12?6.5:7.2,c:mute,a:'center'})}}x2+=w})});
+  doc.line(M,top+hh+rows.length*rh,W-M,top+hh+rows.length*rh);T('Printed '+fmtD(TODAY),W-M,H-5,{sz:7,c:mute,a:'right'});
+}
+const bellCols=(B,withTime)=>B.map(x=>x.type==='L'?{label:String(x.p+1),sub:withTime?hm(x.s)+'–'+hm(x.e):hm(x.s)}:{br:1,label:x.label});
+function pdfClass(doc,cid){const B=bell(stg(cid)),sl=TT()?.slots?.[cid]||{};const c=S.classes[cid];gridPdf(doc,c.name,'Class timetable · '+(isJunior(cid)?'Junior School':'Primary')+' · '+set_().term,bellCols(B,1),DAYS.map((D,d)=>({label:D,cells:B.map(x=>{if(x.type!=='L')return null;const a=sl[d+'|'+x.p];const t=a&&teacherFor(cid,a);return a?{l1:a,l2:t?t.name:'',fill:rgbOf(a)}:null})})))}
+function pdfTeacher(doc,tid){const t=S.teachers[tid],L=tLayout(tid);gridPdf(doc,t.name,'Personal timetable · '+L.ls.length+' lessons a week · '+set_().term,L.cols.map(c=>c.br?{br:1,label:c.label}:{label:c.label,sub:c.sub}),DAYS.map((D,d)=>({label:D,cells:L.cols.map(c=>{if(c.br)return null;const l=L.at(d,c);return l?{l1:l.a,l2:(S.classes[l.c]?.name||'')+(L.one?'':' · '+hm(l.s)),fill:rgbOf(l.a)}:null})})))}
+function pdfMaster(doc){let first=true;DAYS.forEach((D,d)=>['P','J'].forEach(k=>{const cs=classes().filter(c=>stg(c.id)===k);if(!cs.length)return;if(!first)doc.addPage();first=false;const B=bell(k);gridPdf(doc,'Master · '+D,(k==='J'?'Junior School':'Primary')+' · '+set_().term+' · teacher codes: '+Object.values(S.teachers).map(t=>tcode(t)+' '+t.name).join(', '),bellCols(B,0),cs.map(c=>({label:c.name,cells:B.map(x=>{if(x.type!=='L')return null;const a=TT().slots?.[c.id]?.[d+'|'+x.p];const t=a&&teacherFor(c.id,a);return a?{l1:abbr(a),l2:t?tcode(t):'',fill:rgbOf(a)}:null})})))}))}
+async function ttPdf(fn,name){let J;try{J=await getPdf()}catch(e){toast('Could not load the PDF maker. Check your internet connection.');return}const doc=new J({unit:'mm',format:'a4',orientation:'landscape'});fn(doc);saveFile(fileTag(name)+'.pdf',doc.output('blob'))}
+const tWithLessons=()=>Object.values(S.teachers).filter(t=>teacherLessons(t.id).length).sort((a,b)=>a.name.localeCompare(b.name));
+async function ttTeachersZip(){let Z,J;try{Z=await getZip();J=await getPdf()}catch(e){toast('Could not load the ZIP maker. Check your internet connection.');return}const z=new Z();tWithLessons().forEach(t=>{const doc=new J({unit:'mm',format:'a4',orientation:'landscape'});pdfTeacher(doc,t.id);z.file(fileTag('Timetable '+t.name)+'.pdf',doc.output('arraybuffer'))});saveFile(fileTag('Teacher timetables '+set_().term)+'.zip',await z.generateAsync({type:'blob'}))}
+const TTACT={genTT,ttSettings,ttTeachersZip,
+  ttMasterPdf:()=>ttPdf(pdfMaster,'Master timetable '+set_().term),
+  ttClassPdf:()=>ttPdf(d=>pdfClass(d,st.ttc),'Timetable '+(S.classes[st.ttc]?.name||'')),
+  ttClassesPdf:()=>ttPdf(d=>classes().forEach((c,i)=>{if(i)d.addPage();pdfClass(d,c.id)}),'Class timetables '+set_().term),
+  ttOnePdf:()=>ttPdf(d=>pdfTeacher(d,st.ttt),'Timetable '+(S.teachers[st.ttt]?.name||'')),
+  ttTeachersPdf:()=>{const ts=tWithLessons();if(!ts.length){toast('No teacher has lessons yet');return}ttPdf(d=>ts.forEach((t,i)=>{if(i)d.addPage();pdfTeacher(d,t.id)}),'Teacher timetables '+set_().term)},
+  ttMine:()=>ttPdf(d=>pdfTeacher(d,myTeacher().id),'My timetable '+set_().term)};
+
 /* ---------- forms ---------- */
 const dlg=$('#dlg'),form=$('#dlgForm');let onSave=null;
 function openForm(title,fields,vals,save,extra=''){
@@ -513,10 +631,14 @@ $('#toastAct').addEventListener('click',()=>{tUndo&&tUndo();$('#toast').classLis
 async function sendReq(){const tid=$('#reqT')?.value;if(!tid)return;const r={id:myId,teacherId:tid,at:Date.now()};S.access[myId]=r;render();try{await db.collection('access').doc(myId).set(r);toast('Request sent')}catch(e){delete S.access[myId];render();toast('Could not send. Ask the administrator to share this page with you as a Contributor.')}}
 
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-act],[data-mark],[data-stu],[data-pay],[data-edit],[data-cls],[data-tch],[data-delpay],[data-pair],[data-approve],[data-decline],[data-unlink],[data-rstu]');if(!t)return;
+  const t=e.target.closest('[data-act],[data-mark],[data-stu],[data-pay],[data-edit],[data-cls],[data-tch],[data-delpay],[data-pair],[data-approve],[data-decline],[data-unlink],[data-rstu],[data-ttc],[data-ttv],[data-ttd]');if(!t)return;
   const d=t.dataset;
   if(d.mark){const [a,b,c]=d.mark.split('|');cycle(a,b,c);return}
   if(d.pair){st.mpair=d.pair;render();return}
+  if(d.ttv){st.ttv=d.ttv;st.ttsel='';render();return}
+  if(d.ttd){st.ttd=+d.ttd;render();return}
+  if(d.ttc){if(role()!=='admin')return;const [c,k]=[d.ttc.slice(0,d.ttc.indexOf('|')),d.ttc.slice(d.ttc.indexOf('|')+1)];if(!st.ttsel){st.ttsel=k;render();return}if(st.ttsel===k){st.ttsel='';render();return}const k1=st.ttsel;st.ttsel='';ttSwap(c,k1,k);return}
+  if(TTACT[d.act]&&(role()==='admin'||d.act==='ttMine')){TTACT[d.act]();return}
   if(d.rstu){st.rcsid=d.rstu;st.rcpick=true;render();return}
   if(d.approve){const r=S.access[d.approve];const tc=r&&S.teachers[r.teacherId];if(tc){Object.values(S.teachers).forEach(x=>{if(x.uid===r.id&&x.id!==tc.id)put('teachers',{...x,uid:''})});put('teachers',{...tc,uid:r.id});toast(tc.name+' can now sign in')}del('access',d.approve);return}
   if(d.decline){del('access',d.decline);toast('Request declined');return}
@@ -536,6 +658,7 @@ document.addEventListener('change',e=>{const t=e.target;
   else if(t.id==='aDate'&&t.value){st.date=t.value>TODAY?TODAY:t.value;render()}
   else if(t.id==='fcls'){st.fcls=t.value;render()}
   else if(t.id==='mCls'){const a=subjectsFor(t.value),cur=st.mpair.split('|')[1];st.mpair=t.value+'|'+(a.includes(cur)?cur:a[0]||'');render()}else if(t.id==='mSub'){st.mpair=st.mpair.split('|')[0]+'|'+t.value;render()}else if(t.id==='mTerm'){st.mterm=t.value;render()}
+  else if(t.id==='ttCls'){st.ttc=t.value;st.ttsel='';render()}else if(t.id==='ttT'){st.ttt=t.value;render()}
   else if(t.id==='rcTerm'){st.rcterm=t.value;render()}else if(t.id==='rcCls'){st.rccls=t.value;st.rcpick=false;render()}
   else if(t.dataset.rem){const k=remKey(st.rcterm,st.rcsid);const cur={...(S.remarks[k]||{id:k,term:st.rcterm,studentId:st.rcsid})};const v=t.value.trim();if(v)cur[t.dataset.rem]=v;else delete cur[t.dataset.rem];put('remarks',cur)}
   else if(t.id==='rTerm'){st.rterm=t.value;render()}else if(t.id==='rCls'){st.rcls=t.value;render()}
@@ -551,8 +674,8 @@ document.addEventListener('input',e=>{if(e.target.id==='q'){st.q=e.target.value;
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset?.score){e.preventDefault();const all=[...document.querySelectorAll('[data-score]')];const n=all[all.indexOf(e.target)+1];e.target.blur();const id=n?.id;if(id)setTimeout(()=>document.getElementById(id)?.focus(),0)}});
 
 /* ---------- render ---------- */
-const VIEWS={overview:['Overview',vOverview],students:['Students',vStudents],attendance:['Attendance',vAttendance],marks:['Marks',vMarks],results:['Results',vResults],reports:['Report cards',vReports],fees:['Fees',vFees],staff:['Staff & classes',vStaff],access:['Connect login',vAccess]};
-const TABS={admin:['overview','students','attendance','marks','results','reports','fees','staff'],teacher:['marks','attendance'],pending:['access']};
+const VIEWS={overview:['Overview',vOverview],students:['Students',vStudents],attendance:['Attendance',vAttendance],marks:['Marks',vMarks],results:['Results',vResults],reports:['Report cards',vReports],timetable:['Timetable',vTimetable],fees:['Fees',vFees],staff:['Staff & classes',vStaff],access:['Connect login',vAccess]};
+const TABS={admin:['overview','students','attendance','marks','results','reports','timetable','fees','staff'],teacher:['marks','timetable','attendance'],pending:['access']};
 async function fillNames(){if(!user)return;const els=[...document.querySelectorAll('[data-uid]')];if(!els.length)return;const ps=await user.profiles([...new Set(els.map(e=>e.dataset.uid))]);els.forEach(e=>{e.textContent=ps[e.dataset.uid]?.name||'A Claude user'})}
 function render(){
   const s=set_(),rl=role(),tabs=TABS[rl];
@@ -588,7 +711,7 @@ function watch(col,ref,one){ref.onSnapshot(snap=>{
   me=user?await user.me():null;myId=me?.id||null;isAdmin=!!(me&&(me.isOwner||me.canEdit));
   live=true;clearTimeout(fallback);render();
   setTimeout(()=>{if(BASE.some(c=>!loaded.has(c))){BASE.forEach(c=>loaded.add(c));toast('Some records are slow to load');render()}},10000);
-  BASE.forEach(c=>watch(c,db.collection(c)));
+  BASE.forEach(c=>watch(c,db.collection(c)));watch('timetable',db.collection('timetable'));
   if(isAdmin){watch('payments',db.collection('payments'));watch('remarks',db.collection('remarks'));watch('access',db.collection('access'))}
   else if(myId)watch('access',db.collection('access').doc(myId),true);
   watchSheets();
