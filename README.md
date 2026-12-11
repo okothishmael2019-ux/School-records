@@ -6,7 +6,7 @@ A school data management app in a single HTML file. No server, build step or ins
 
 - **Overview:** this week's class register, enrolment, today's attendance, fees collected, term average, class comparison and the largest fee balances.
 - **Students:** search, filter by class, add, edit and delete students, open a full profile, and export the list as CSV.
-- **Attendance:** take the register for any class and day (present, late, absent), or mark everyone present at once.
+- **Attendance:** only the class teacher marks a register (the owner and administrators can correct it); other teachers of the class see it read-only. take the register for any class and day (present, late, absent), or mark everyone present at once.
 - **Per-position access:** under Staff & classes, tick what the HOI, Deputy, Senior Teacher, HOD and ordinary teachers can open. Private records (marks for every class, results, report cards, fees, staff and settings) need the page shared as an Editor; the students list, every class register and the whole-school timetable also work for Contributors, view only. For Editors, unticked areas are hidden from their screens, not locked.
 - **Marks:** mark sheets by class, subject and term, graded on the Kenyan CBE scale: EE, ME, AE, BE for Lower Primary (Grades 1–3) and Upper Primary (Grades 4–6), each with its own learning areas, and EE1 to BE2 with 8 to 1 points for Junior School (Grades 7–9). Each mark sheet has its own "out of" (100 by default, any total up to 1000), and scores are converted to a percentage before grading; score bands can be changed in settings.
 - **Mark history:** every score change is listed under its mark sheet with who made it and when (the latest 400 changes per sheet).
