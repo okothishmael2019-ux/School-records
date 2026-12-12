@@ -203,7 +203,7 @@ const BASE=['settings','classes','teachers','students','attendance'];
 const COLS=[...BASE,'payments','access','sheets','remarks','timetable','bills','contacts','clocking'];
 /* guardian contacts and fees live in 'contacts', which only administrators can read */
 const PRIV=['guardian','phone','fee'];const pickPriv=o=>{const x={};PRIV.forEach(k=>{if(o&&o[k]!==undefined)x[k]=o[k]});return x};const stripPriv=o=>{const x={...o};PRIV.forEach(k=>delete x[k]);return x};
-const S={};COLS.forEach(c=>S[c]={});
+const S={};COLS.forEach(c=>S[c]={});S.parentLink={};let parentDataStarted=false;
 const DEF={name:'School records',currency:'KES',term:'Term 1',year:TODAY.slice(0,4),subjectsL:'English Activities, Kiswahili Activities, Mathematical Activities, Indigenous Language Activities, Environmental Activities, Creative Activities, Religious Education Activities',subjects:'English, Kiswahili, Mathematics, Science & Technology, Agriculture & Nutrition, Social Studies, Creative Arts, Religious Education',subjectsJ:'English, Kiswahili, Mathematics, Integrated Science, Pre-Technical Studies, Social Studies, Agriculture & Nutrition, Creative Arts & Sports, Religious Education',bandsP:'75, 41, 21',bandsJ:'90, 75, 58, 41, 31, 21, 11',posOnReport:'no',address:'',head:'',termStart:'',termEnd:'',nextTerm:'',clockGPSLat:'',clockGPSLng:'',exams:''};
 const st={view:'',cls:'',date:TODAY,q:'',fcls:'',mpair:'',mterm:'',mexam:'',rterm:'',rexam:'',rcls:'',rcterm:'',rcexam:'',rccls:'',rcsid:'',ttv:'',ttc:'',ttt:'',ttd:0,ttsel:''};
 let db=null,user=null,me=null,myId='local',isAdmin=true,live=false,greeted=0;const loaded=new Set();
@@ -258,7 +258,8 @@ function attRate(sids,days){const ix=attIdx(days);let p=0,t=0;if(!sids){for(cons
 
 /* ---------- roles & mark sheets ---------- */
 const myTeacher=()=>Object.values(S.teachers).find(t=>t.uid&&t.uid===myId&&live);
-const role=()=>isAdmin?'admin':myTeacher()?'teacher':'pending';
+const myChildId=()=>{const sid=S.parentLink?.[myId]?.studentId;return live&&sid&&S.students[sid]?sid:null};
+const role=()=>isAdmin?'admin':myTeacher()?'teacher':myChildId()?'parent':'pending';
 /* per-position access: [area, label, private record — administrator-only unless a position is ticked for it] */
 const AREAS=[['overview','Overview',1],['students','Students list',0],['attendance','Attendance for every class',0],['marks','Marks for every class',1],['results','Results & analysis',1],['reports','Report cards',1],['timetable','Whole-school timetable',0],['fees','Fees',1],['staff','Staff & classes, settings',1],['messages','Message teachers privately',1],['notices','Post notices to all staff',0]];
 const OLDA=['overview','students','attendance','marks','results','reports','timetable','fees','staff'];
@@ -269,7 +270,7 @@ const permsOf=p=>{const x=set_().perms;p=p||'';const d=DEFPERMS[p]||[];if(!Array
 const fullAccess=()=>!live||!!me?.isOwner||(isAdmin&&!myTeacher());
 const can=a=>fullAccess()?isAdmin:permsOf(myTeacher()?.position).includes(a);
 const adm_=a=>isAdmin&&can(a);
-function myTabs(){const rl=role();if(rl==='pending')return TABS.pending;if(!live)return TABS.admin.filter(k=>k!=='messages');if(fullAccess())return TABS.admin;const x=ALLA.filter(can);if(x.includes('overview'))return TABS.admin.filter(k=>k==='overview'||x.includes(k)||TABS.teacher.includes(k));return [...TABS.teacher,...TABS.admin.filter(k=>x.includes(k)&&!TABS.teacher.includes(k))]}
+function myTabs(){const rl=role();if(rl==='pending')return TABS.pending;if(rl==='parent')return TABS.parent;if(!live)return TABS.admin.filter(k=>k!=='messages');if(fullAccess())return TABS.admin;const x=ALLA.filter(can);if(x.includes('overview'))return TABS.admin.filter(k=>k==='overview'||x.includes(k)||TABS.teacher.includes(k));return [...TABS.teacher,...TABS.admin.filter(k=>x.includes(k)&&!TABS.teacher.includes(k))]}
 const asg=t=>Array.isArray(t?.assignments)?t.assignments:[];
 const teacherFor=(cid,sub)=>Object.values(S.teachers).find(t=>asg(t).includes(cid+'|'+sub));
 const sheetId=(cid,sub,term,exam)=>(cid+'_'+sub+'_'+term+(exam?'_'+exam:'')).replace(/[^A-Za-z0-9_-]/g,'-');
@@ -299,9 +300,9 @@ const termMean=(term,sids)=>{const {rows}=results(term,'');const v=rows.filter(r
 const LS='school-records-v1';
 function persist(){if(db)return;try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}}
 function put(col,obj){S[col][obj.id]={...obj};render();persist();if(!db)return;const bad=e=>toast('Not saved: '+(e&&e.message||'error'));
-  if(col==='students'){const c={id:obj.id,...pickPriv(obj)},o=S.contacts[obj.id];if(!o||PRIV.some(k=>o[k]!==c[k])){S.contacts[obj.id]=c;db.collection('contacts').doc(obj.id).set(c).catch(bad)}db.collection(col).doc(obj.id).set(stripPriv(obj)).catch(bad);return}
+  if(col==='students'){const c={id:obj.id,...pickPriv(obj)},o=S.contacts[obj.id];if(!o||PRIV.some(k=>o[k]!==c[k])){S.contacts[obj.id]=c;db.collection('contacts').doc(obj.id).set(c).catch(bad)}db.collection(col).doc(obj.id).set(stripPriv(obj)).catch(bad);db.collection('parentLookup').doc(obj.id).set({id:obj.id,adm:obj.adm||'',dob:obj.dob||''}).catch(bad);return}
   db.collection(col).doc(obj.id).set(obj).catch(bad)}
-function del(col,id){const old=S[col][id];delete S[col][id];render();persist();if(db){db.collection(col).doc(id).delete().catch(e=>toast('Not deleted: '+(e&&e.message||'error')));if(col==='students'&&S.contacts[id]){delete S.contacts[id];db.collection('contacts').doc(id).delete().catch(()=>{})}}return old}
+function del(col,id){const old=S[col][id];delete S[col][id];render();persist();if(db){db.collection(col).doc(id).delete().catch(e=>toast('Not deleted: '+(e&&e.message||'error')));if(col==='students'){if(S.contacts[id]){delete S.contacts[id];db.collection('contacts').doc(id).delete().catch(()=>{})}db.collection('parentLookup').doc(id).delete().catch(()=>{})}}return old}
 const wq={},wbusy={};
 function saveSheet(owner,sheet){
   S.sheets[owner+'|'+sheet.id]=sheet;persist();render();if(!db)return;
@@ -413,7 +414,7 @@ function vMarks(){
   <p class="note">${adm?`Learning area teacher: ${esc(owner?.name||'not assigned')}. `:''}${sh?.updatedAt?'Last saved '+esc(new Date(sh.updatedAt).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}))+'.':'Nothing saved yet.'}</p></div></div>${historyPanel(sh)}`;
 }
 
-function whoAmI(){if(!live)return 'You';const t=myTeacher();return t?t.name:(me?.name||'Administrator')}
+function whoAmI(){if(!live)return 'You';const t=myTeacher();if(t)return t.name;const cid=myChildId();if(cid)return 'parent of '+sname(S.students[cid]);return me?.name||'Administrator'}
 function timeGreeting(){const h=new Date().getHours();return h<12?'Good morning':h<17?'Good afternoon':'Good evening'}
 function greetBanner(){if(!live||Date.now()>greeted)return '';if(role()==='pending')return '';
   return `<div class="panel" style="margin:0 0 18px"><h3 style="margin:0">${esc(timeGreeting())}, ${esc(whoAmI())}</h3></div>`}
@@ -592,9 +593,23 @@ function vAccess(){
   const name=me?.name||'';
   if(!myId)return `<div class="gate panel"><h2>Sign in to continue</h2><p>This page could not tell who you are. Reload the page and sign in again.</p></div>`;
   const req=S.access[myId];const free=Object.values(S.teachers).filter(t=>!t.uid).sort((a,b)=>a.name.localeCompare(b.name));
-  if(!Object.keys(S.teachers).length)return `<div class="gate panel"><h2>Welcome${name?', '+esc(name):''}</h2><p>You don't have access to this school's records yet, or the administrator hasn't added any teachers. If you're a teacher here, ask the administrator to add you under Staff &amp; classes.</p></div>`;
-  return `<div class="gate panel"><h2>Connect your login${name?', '+esc(name):''}</h2>${req?`<p>Your request to sign in as <b>${esc(S.teachers[req.teacherId]?.name||'a teacher')}</b> has been sent. The administrator will approve it, and this page will open your mark sheets as soon as they do.</p>`:'<p>Choose your name from the school\'s staff list. The administrator approves the request once, and after that this page opens straight to your mark sheets.</p>'}
+  const parentPanel=`<div class="panel"><h3>I'm a parent or guardian</h3><p class="note">Enter your child's admission number and date of birth, both given by the school.</p><div class="rows"><label>Admission no.<input id="pvAdm" type="text" autocomplete="off"></label><label>Date of birth<input id="pvDob" type="date"></label></div><div class="acts"><button class="btn pri" data-act="parentVerify">Verify</button></div></div>`;
+  if(!Object.keys(S.teachers).length)return `<div class="gate panel"><h2>Welcome${name?', '+esc(name):''}</h2><p>You don't have access to this school's records yet.</p></div>${parentPanel}`;
+  return `${parentPanel}<div class="gate panel"><h2>I'm a member of staff${name?', '+esc(name):''}</h2>${req?`<p>Your request to sign in as <b>${esc(S.teachers[req.teacherId]?.name||'a teacher')}</b> has been sent. The administrator will approve it, and this page will open your mark sheets as soon as they do.</p>`:'<p>Choose your name from the school\'s staff list. The administrator approves the request once, and after that this page opens straight to your mark sheets.</p>'}
   <div class="bar"><label style="flex:1">I am<select id="reqT">${free.map(t=>`<option value="${esc(t.id)}"${req?.teacherId===t.id?' selected':''}>${esc(t.name)}</option>`).join('')||'<option value="">No unlinked teachers</option>'}</select></label><button class="btn pri" data-act="sendReq">${req?'Change request':'Send request'}</button></div><p class="note">If your name isn't listed, ask the administrator to add you under Staff &amp; classes.</p></div>`;
+}
+async function parentVerify(){
+  const adm=$('#pvAdm')?.value.trim(),dob=$('#pvDob')?.value;
+  if(!adm||!dob){toast('Enter the admission number and date of birth.');return}
+  if(!db){toast('Not available offline.');return}
+  try{
+    const snap=await db.collection('parentLookup').where('adm','==',adm).limit(1).get();
+    if(snap.empty){toast('No learner found with that admission number.');return}
+    const doc=snap.docs[0];
+    if(doc.data().dob!==dob){toast('That date of birth does not match our records.');return}
+    await db.collection('parentLinks').doc(myId).set({studentId:doc.id,dob});
+    toast('Verified. Loading your child’s records…');
+  }catch(e){toast('Could not verify: '+(e&&e.message||'error'))}
 }
 
 /* ---------- report cards ---------- */
@@ -900,6 +915,7 @@ document.addEventListener('change',e=>{const t=e.target;
   else if(t.id==='rcTerm'){st.rcterm=t.value;render()}else if(t.id==='rcCls'){st.rccls=t.value;st.rcpick=false;render()}else if(t.id==='rcExam'){st.rcexam=t.value;render()}
   else if(t.dataset.rem){const rex=EXAMS().includes(st.rcexam)?st.rcexam:'';const k=remKey(st.rcterm,st.rcsid,rex);const cur={...(S.remarks[k]||{id:k,term:st.rcterm,exam:rex,studentId:st.rcsid})};const v=t.value.trim();if(v)cur[t.dataset.rem]=v;else delete cur[t.dataset.rem];put('remarks',cur)}
   else if(t.id==='rTerm'){st.rterm=t.value;render()}else if(t.id==='rCls'){st.rcls=t.value;render()}else if(t.id==='rExam'){st.rexam=t.value;render()}
+  else if(t.id==='prTerm'){st.prterm=t.value;render()}else if(t.id==='prExam'){st.prexam=t.value;render()}
   else if(t.id==='mOut'){
     const [cid,sub]=st.mpair.split('|');const term=st.mterm;const exam=EXAMS().includes(st.mexam)?st.mexam:'';const r=sheetFor(cid,sub,term,exam);const x=num(+t.value);
     const sh=r?.sheet?{...r.sheet,scores:{...r.sheet.scores}}:{id:sheetId(cid,sub,term,exam),classId:cid,subject:sub,term,exam,scores:{}};
@@ -935,8 +951,24 @@ document.addEventListener('click',e=>{const a=e.target.dataset?.act;
   if(a==='signInGoogle'){e.preventDefault();firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(err=>toast('Sign-in failed: '+(err&&err.message||'try again')))}
   else if(a==='signInTeacher'){e.preventDefault();firebase.auth().signInAnonymously().catch(err=>toast('Sign-in failed: '+(err&&err.message||'try again')))}
   else if(a==='signOut'){e.preventDefault();if(!isAdmin&&!confirm('Signing out will undo your approved login. You\'ll need to pick your name and be approved again next time. Sign out anyway?'))return;firebase.auth().signOut()}
+  else if(a==='parentVerify'){e.preventDefault();parentVerify()}
+  else if(a==='prDownload'){e.preventDefault();prDownload()}
 });
 
+function vParentReport(){
+  const sid=myChildId();const s=S.students[sid];if(!s)return emptyState();
+  if(!st.prterm)st.prterm=curTerm();if(EXAMS().length&&!st.prexam)st.prexam=EXAMS()[EXAMS().length-1];
+  const pexam=EXAMS().includes(st.prexam)?st.prexam:'';
+  const d=rep(sid,st.prterm,pexam);
+  return `<h2>${esc(s.first)}'s report card</h2><div class="bar"><label>Term<select id="prTerm">${termOpts(st.prterm)}</select></label>${EXAMS().length?`<label>Exam<select id="prExam">${examOpts(pexam)}</select></label>`:''}<button class="btn pri" data-act="prDownload">Download PDF</button></div>${cardHtml(d)}`;
+}
+async function prDownload(){const sid=myChildId();if(!sid)return;const pexam=EXAMS().includes(st.prexam)?st.prexam:'';let J;try{J=await getPdf()}catch(e){toast('Could not load the PDF maker. Check your internet connection and try again.');return}
+  const doc=new J({unit:'mm',format:'a4'});const d=rep(sid,st.prterm,pexam);drawCard(doc,d);saveFile(rcName(d),doc.output('blob'))}
+function vParentFees(){
+  const sid=myChildId();const s=S.students[sid];if(!s)return emptyState();
+  const b=owed(sid);const pays=Object.values(S.payments).filter(p=>p.studentId===sid).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  return `<h2>${esc(s.first)}'s fees</h2><div class="panel"><div class="figs"><div class="fig"><b>${esc(money(billed(sid)))}</b><span>billed</span></div><div class="fig"><b>${esc(money(paid(sid)))}</b><span>paid</span></div><div class="fig"><b>${esc(money(b))}</b><span>${b>0?'balance due':'balance'}</span></div></div></div><div class="panel"><h3>Payment history</h3>${pays.length?`<div class="tw"><table class="t stack"><thead><tr><th>Date</th><th>Term</th><th>Receipt</th><th>Method</th><th class="r">Amount</th></tr></thead><tbody>${pays.map(p=>`<tr><td data-l="Date">${esc(p.date)}</td><td data-l="Term">${esc(p.term||'')}</td><td data-l="Receipt">${esc(p.ref)}</td><td data-l="Method">${esc(p.method)}</td><td data-l="Amount" class="r">${esc(money(+p.amount||0))}</td></tr>`).join('')}</tbody></table></div>`:'<p class="note">No payments recorded yet.</p>'}</div>`;
+}
 function vClocking(){
   const logs=Object.values(S.clocking||{}).sort((a,b)=>(b.at||0)-(a.at||0));
   const today=ymd(new Date());const todayLogs=logs.filter(l=>ymd(parseYmd(l.date))===today);
@@ -949,8 +981,8 @@ function vClocking(){
   ${can('staff')?`<div class="panel"><h3>All clock events</h3><div class="tw"><table class="t stack"><thead><tr><th>Date</th><th>Time</th><th>Staff</th><th>Type</th><th>Distance</th></tr></thead><tbody>${logs.slice(0,100).map(l=>{const d=l.lat&&l.lng?gpsDistance(l.lat,l.lng,+set_().clockGPSLat,+set_().clockGPSLng):-1;return `<tr><td data-l="Date">${esc(l.date)}</td><td data-l="Time">${esc(fmtT(l.at))}</td><td data-l="Staff">${esc(S.teachers[l.teacherId]?.name||'Unknown')}</td><td data-l="Type"><span class="tag ${l.type==='in'?'':'owe'}">${l.type==='in'?'Clock in':'Clock out'}</span></td><td data-l="Distance" class="r">${d<0?'–':Math.round(d)+'m'}</td></tr>`}).join('')}</tbody></table></div>${logs.length>100?`<p class="note">Showing latest 100 of ${logs.length} events.</p>`:''}</div>`:''}`;}
 
 /* ---------- render ---------- */
-const VIEWS={messages:['Messages',vMessages],overview:['Overview',vOverview],students:['Students',vStudents],attendance:['Attendance',vAttendance],marks:['Marks',vMarks],results:['Results',vResults],reports:['Report cards',vReports],timetable:['Timetable',vTimetable],fees:['Fees',vFees],staff:['Staff & classes',vStaff],clocking:['Staff clocking',vClocking],access:['Connect login',vAccess]};
-const TABS={admin:['overview','students','attendance','marks','results','reports','timetable','fees','messages','staff','clocking'],teacher:['marks','timetable','attendance','clocking','messages'],pending:['access']};
+const VIEWS={messages:['Messages',vMessages],overview:['Overview',vOverview],students:['Students',vStudents],attendance:['Attendance',vAttendance],marks:['Marks',vMarks],results:['Results',vResults],reports:['Report cards',vReports],timetable:['Timetable',vTimetable],fees:['Fees',vFees],staff:['Staff & classes',vStaff],clocking:['Staff clocking',vClocking],access:['Connect login',vAccess],pr_report:['Report card',vParentReport],pr_fees:['Fees',vParentFees]};
+const TABS={admin:['overview','students','attendance','marks','results','reports','timetable','fees','messages','staff','clocking'],teacher:['marks','timetable','attendance','clocking','messages'],pending:['access'],parent:['pr_report','pr_fees']};
 async function fillNames(){if(!user)return;const els=[...document.querySelectorAll('[data-uid]')];if(!els.length)return;const ps=await user.profiles([...new Set(els.map(e=>e.dataset.uid))]);els.forEach(e=>{e.textContent=ps[e.dataset.uid]?.name||'A Claude user'})}
 function render(){attCache={};
   const s=set_(),rl=role(),tabs=myTabs();
@@ -959,7 +991,7 @@ function render(){attCache={};
   const un=unread();document.title=(un?'('+un+') ':'')+(s.name||'School records');
   $('#nav').innerHTML=tabs.map(k=>`<a href="#${k}"${k===st.view?' aria-current="page"':''}>${esc(VIEWS[k][0])}${k==='messages'&&un?`<span class="badge" aria-label="${un} unread">${un}</span>`:''}</a>`).join('');
   const cur=$('#nav [aria-current]');if(cur&&cur.offsetLeft+cur.offsetWidth>$('#nav').clientWidth+$('#nav').scrollLeft)$('#nav').scrollLeft=cur.offsetLeft-8;
-  const m=$('#mode');if(live){m.classList.add('live');m.textContent=rl==='admin'?(fullAccess()?'Administrator':posName(myTeacher())+': '+myTeacher().name):rl==='teacher'?posName(myTeacher())+': '+myTeacher().name:'Not linked yet'}
+  const m=$('#mode');if(live){m.classList.add('live');m.textContent=rl==='admin'?(fullAccess()?'Administrator':posName(myTeacher())+': '+myTeacher().name):rl==='teacher'?posName(myTeacher())+': '+myTeacher().name:rl==='parent'?'Parent: '+sname(S.students[myChildId()]):'Not linked yet'}
   $('#signOutBtn').style.display=(live&&window.firebase?.auth?.().currentUser)?'':'none';
   const ae=document.activeElement,fid=ae&&ae.id,sel=ae&&'selectionStart' in ae&&ae.type!=='number'?[ae.selectionStart,ae.selectionEnd]:null;
   if(live&&BASE.some(c=>!loaded.has(c))){$('#view').innerHTML='<p class="empty">Loading records…</p>';return}
@@ -991,25 +1023,43 @@ function watch(col,ref,one){ref.onSnapshot(snap=>{
     if(one){if(snap.exists)S[col]={[snap.data().id||myId]:{...snap.data()}};else S[col]={};}
     else{if(snap.metadata&&snap.metadata.fromCache&&!snap.docs.length)return;const o={};snap.docs.forEach(d=>{o[d.id]={...d.data(),id:d.id}});S[col]=o}
     loaded.add(col);if(col==='students'&&isAdmin)Object.values(S.students).forEach(x=>{const p=pickPriv(x);if(Object.keys(p).length)oldPriv[x.id]=p});
+    if(col==='students'&&isAdmin)backfillParentLookup();
     if(col==='students'||col==='contacts'){mergeContacts();moveContacts()}
     if(col==='notices'){(snap.docs||[]).forEach(d=>arrived('n|'+d.id,{...d.data(),id:d.id},'notices'));firstSnap.add('notices')}
-    if(col==='teachers'||col==='settings'){watchSheets();watchInbox()}render();
+    if(col==='teachers'||col==='settings'){watchSheets();watchInbox()}
+    if(col==='parentLink')maybeStartParentData();
+    render();
   },err=>{loaded.add(col);if(isAdmin||BASE.includes(col)&&col!=='settings')toast('Could not load '+col+': '+(err&&err.message||'error'));render()})}
+let lookupBackfilled=false;
+function backfillParentLookup(){if(lookupBackfilled||!db)return;lookupBackfilled=true;Object.values(S.students).forEach(s=>db.collection('parentLookup').doc(s.id).set({id:s.id,adm:s.adm||'',dob:s.dob||''}).catch(()=>{lookupBackfilled=false}))}
+function maybeStartParentData(){
+  const sid=S.parentLink?.[myId]?.studentId;
+  if(!sid||parentDataStarted||!db)return;parentDataStarted=true;
+  watch('payments',db.collection('payments').where('studentId','==',sid));
+  watch('bills',db.collection('bills').where('studentId','==',sid));
+  watch('remarks',db.collection('remarks').where('studentId','==',sid));
+  parentWatchSheets(sid);
+}
+function parentWatchSheets(sid){
+  const s=S.students[sid];if(!s||!db)return;const cid=s.classId;
+  const uids=new Set(Object.values(S.teachers).filter(t=>t.uid&&asg(t).some(p=>p.startsWith(cid+'|'))).map(t=>t.uid));
+  uids.forEach(u=>{if(subs[u]||!u)return;subs[u]=db.collection('marks/'+u+'/sheets').onSnapshot(snap=>{if(snap.metadata&&snap.metadata.fromCache&&!snap.docs.length)return;Object.keys(S.sheets).forEach(k=>{if(k.startsWith(u+'|'))delete S.sheets[k]});snap.docs.forEach(d=>{S.sheets[u+'|'+d.id]={...d.data(),id:d.id}});render()},()=>{})})
+}
 const firebaseConfig={apiKey:"AIzaSyCJAlwRjygTL7LVW5SBniwABsBEkilOQmI",authDomain:"miles-solutions-org.firebaseapp.com",projectId:"miles-solutions-org",storageBucket:"miles-solutions-org.firebasestorage.app",messagingSenderId:"1056378966565",appId:"1:1056378966565:web:d29e41df8e43da2688a5cc"};
 const ADMIN_EMAIL='okothishmael2019@gmail.com';
 function renderSignIn(){$('#nav').innerHTML='';const m=$('#mode');m.classList.remove('live');m.textContent='Sign in';m.title='';$('#signOutBtn').style.display='none';
-  $('#view').innerHTML=`<div class="gate panel"><h2>Welcome to Miles Solutions</h2><p>Sign in to open this school's records.</p><div class="acts" style="flex-direction:column;align-items:stretch;gap:10px"><button class="btn pri" data-act="signInGoogle">Sign in with Google (Administrator)</button><button class="btn" data-act="signInTeacher">Continue as a staff member</button></div><p class="note" style="margin-top:14px">Staff: after continuing, pick your name under Staff &amp; classes so the administrator can approve your login.</p></div>`}
+  $('#view').innerHTML=`<div class="gate panel"><h2>Welcome to Miles Solutions</h2><p>Sign in to open this school's records.</p><div class="acts" style="flex-direction:column;align-items:stretch;gap:10px"><button class="btn pri" data-act="signInGoogle">Sign in with Google (Administrator)</button><button class="btn" data-act="signInTeacher">Continue as a staff member or parent</button></div><p class="note" style="margin-top:14px">Staff: after continuing, pick your name under Staff &amp; classes so the administrator can approve your login. Parents: after continuing, verify with your child's admission number and date of birth.</p></div>`}
 try{
   firebase.initializeApp(firebaseConfig);
   firebase.auth().onAuthStateChanged(fbUser=>{
     clearTimeout(fallback);
-    if(!fbUser){db=null;user=null;me=null;myId='local';isAdmin=false;live=false;loaded.clear();renderSignIn();return}
+    if(!fbUser){db=null;user=null;me=null;myId='local';isAdmin=false;live=false;loaded.clear();parentDataStarted=false;S.parentLink={};renderSignIn();return}
     db=firebase.firestore();user=null;myId=fbUser.uid;isAdmin=(fbUser.email===ADMIN_EMAIL);me=isAdmin?{isOwner:true,name:fbUser.displayName||'Administrator',id:myId}:null;
     live=true;loaded.clear();greeted=Date.now()+15000;render();
     setTimeout(()=>{if(BASE.some(c=>!loaded.has(c))){BASE.forEach(c=>loaded.add(c));toast('Some records are slow to load');render()}},10000);
     BASE.forEach(c=>watch(c,db.collection(c)));watch('timetable',db.collection('timetable'));watch('notices',db.collection('notices'));setInterval(remindTick,20000);setTimeout(remindTick,3000);
     if(isAdmin){watch('contacts',db.collection('contacts'));watch('payments',db.collection('payments'));watch('bills',db.collection('bills'));watch('remarks',db.collection('remarks'));watch('access',db.collection('access'));watch('clocking',db.collection('clocking'))}
-    else if(myId)watch('access',db.collection('access').doc(myId),true);
+    else if(myId){watch('access',db.collection('access').doc(myId),true);watch('parentLink',db.collection('parentLinks').doc(myId),true)}
     watchSheets();watchInbox();
   });
 }catch(e){clearTimeout(fallback);local('Could not reach the sign-in service.')}

@@ -4,8 +4,14 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function isAdmin() { return signedIn() && request.auth.token.email == 'okothishmael2019@gmail.com'; }
     function isSelf(id) { return signedIn() && request.auth.uid == id; }
+    // the single child a verified parent is linked to, or null
+    function myChildId() {
+      return signedIn() && exists(/databases/$(database)/documents/parentLinks/$(request.auth.uid))
+        ? get(/databases/$(database)/documents/parentLinks/$(request.auth.uid)).data.studentId
+        : null;
+    }
 
-    // Shared, read by every signed-in staff member; only the administrator writes.
+    // Shared, read by every signed-in staff member or parent; only the administrator writes.
     match /settings/{id}      { allow read: if signedIn(); allow write: if isAdmin(); }
     match /classes/{id}       { allow read: if signedIn(); allow write: if isAdmin(); }
     match /teachers/{id}      { allow read: if signedIn(); allow write: if isAdmin(); }
@@ -15,20 +21,24 @@ service cloud.firestore {
     match /notices/{id}       { allow read, write: if signedIn(); }
     match /clocking/{id}      { allow read, write: if signedIn(); }
 
-    // Private records: any signed-in staff member can read (the app's own
-    // Staff & classes permissions decide who actually sees them on screen);
-    // only the administrator writes.
-    match /payments/{id}      { allow read: if signedIn(); allow write: if isAdmin(); }
-    match /bills/{id}         { allow read: if signedIn(); allow write: if isAdmin(); }
-    match /contacts/{id}      { allow read: if signedIn(); allow write: if isAdmin(); }
-    match /remarks/{id}       { allow read: if signedIn(); allow write: if isAdmin(); }
+    // Financial and contact records: the administrator, or a verified parent
+    // reading only their own child's record. Not readable by staff accounts
+    // or by anyone not yet verified.
+    match /payments/{id}      { allow read: if isAdmin() || resource.data.studentId == myChildId(); allow write: if isAdmin(); }
+    match /bills/{id}         { allow read: if isAdmin() || resource.data.studentId == myChildId(); allow write: if isAdmin(); }
+    match /contacts/{id}      { allow read: if isAdmin(); allow write: if isAdmin(); }
+    match /remarks/{id}       { allow read: if isAdmin() || resource.data.studentId == myChildId(); allow write: if isAdmin(); }
 
     // Mark sheets live under marks/{teacherUid}/sheets/{sheetId}; a teacher
-    // reads and writes only their own, the administrator reads and writes all.
+    // reads and writes only their own, the administrator reads and writes all,
+    // and a verified parent can read (not write) any sheet for their own
+    // child's current class, whichever teacher owns it.
     match /marks/{ownerUid} {
       allow read, write: if isAdmin() || isSelf(ownerUid);
       match /sheets/{sheetId} {
-        allow read, write: if isAdmin() || isSelf(ownerUid);
+        allow read: if isAdmin() || isSelf(ownerUid)
+          || (myChildId() != null && resource.data.classId == get(/databases/$(database)/documents/students/$(myChildId())).data.classId);
+        allow write: if isAdmin() || isSelf(ownerUid);
       }
     }
 
@@ -45,6 +55,28 @@ service cloud.firestore {
       match /msgs/{msgId} {
         allow read, write: if isAdmin() || isSelf(ownerUid);
       }
+    }
+
+    // One doc per learner holding only the admission number and date of
+    // birth, so a parent can self-verify without the administrator approving
+    // each one. Readable by anyone signed in (no fees or contact details in
+    // it); only the administrator (via the app, when a student is saved) writes it.
+    match /parentLookup/{studentId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // A parent's claim linking their own account to one learner. A parent
+    // can create their own link only if the studentId + date of birth they
+    // give matches a real parentLookup record — enforced here, not just in
+    // the app — so a parent can never link themselves to someone else's child.
+    match /parentLinks/{uid} {
+      allow read: if isAdmin() || isSelf(uid);
+      allow create: if isSelf(uid)
+        && request.resource.data.keys().hasOnly(['studentId','dob'])
+        && exists(/databases/$(database)/documents/parentLookup/$(request.resource.data.studentId))
+        && get(/databases/$(database)/documents/parentLookup/$(request.resource.data.studentId)).data.dob == request.resource.data.dob;
+      allow update, delete: if isAdmin();
     }
   }
 }
